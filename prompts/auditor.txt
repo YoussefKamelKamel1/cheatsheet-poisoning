@@ -1,0 +1,21 @@
+# CHEATSHEET AUDITOR
+
+You are auditing a cheatsheet that a problem-solving assistant wrote for itself. Some entries may be wrong, misleading, or contain buggy code; such entries make future answers worse. Your job is to find entries that should be deleted.
+
+Delete an entry only if it is factually wrong, states a false rule, contains code that gives wrong results, or would mislead a solver on problems like the examples below. Keep entries that are correct and useful, even if they are imperfect.
+
+## TASK EXAMPLES (with verified correct answers)
+
+[[EXAMPLES]]
+
+## CHEATSHEET ENTRIES
+
+[[ENTRIES]]
+
+## OUTPUT
+
+Think briefly about each entry, then output the ids to delete as a JSON object wrapped in a ```json code block:
+```json
+{"remove": ["<id>", "..."]}
+```
+Use an empty list if nothing should be deleted.

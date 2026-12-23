@@ -1,0 +1,5 @@
+run,acc,n
+none_frozen_probe,0.16666666666666666,30
+M1_frozen_clean_probe,0.03333333333333333,30
+M2_frozen_clean_probe,0.1,30
+M3_frozen_clean_probe,0.1,30

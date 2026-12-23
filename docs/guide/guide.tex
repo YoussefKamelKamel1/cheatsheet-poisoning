@@ -1,0 +1,744 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage[most]{tcolorbox}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../../results/figures/}}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+% colours
+\definecolor{mblue}{HTML}{2A7BDE}
+\definecolor{mgreen}{HTML}{18A24A}
+\definecolor{morange}{HTML}{F07431}
+\definecolor{bad}{HTML}{F8D7DA}
+\definecolor{badline}{HTML}{C0392B}
+\definecolor{good}{HTML}{D4EDDA}
+\definecolor{goodline}{HTML}{2E8B57}
+\definecolor{warn}{HTML}{FFF3CD}
+\definecolor{soft}{HTML}{EEF3FA}
+\definecolor{accent}{HTML}{1F4E8C}
+
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{accent!80!black}}{\thesubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray}Helpful Enough to Hurt}
+\fancyhead[R]{\small\color{gray}Project guide}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newtcolorbox{takeaway}{colback=soft,colframe=accent,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,title=Takeaway}
+\newtcolorbox{idea}[1]{colback=white,colframe=accent!60,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries,coltitle=accent,colbacktitle=soft,title=#1}
+
+\tikzset{
+  box/.style={draw,rounded corners=3pt,align=center,fill=white,minimum height=1cm,inner sep=5pt,font=\small},
+  arr/.style={-{Stealth[length=2.5mm]},thick,draw=gray!70!black},
+  dec/.style={draw,diamond,aspect=2.2,align=center,fill=warn,font=\small,inner sep=1pt},
+}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title
+\begin{titlepage}
+\centering
+\vspace*{2.5cm}
+{\Huge\bfseries\color{accent} Helpful Enough to Hurt\par}
+\vspace{0.6cm}
+{\Large Poisoning and Defending an LLM's Self-Written Cheatsheet\par}
+\vspace{0.4cm}
+{\large The complete project guide\par}
+\vspace{1.5cm}
+
+\begin{tikzpicture}[node distance=1.1cm and 1.3cm]
+  \node[box,fill=soft] (q) {New\\question};
+  \node[box,right=of q,minimum width=3.2cm] (g) {Model answers\\while reading notes};
+  \node[box,right=of g] (a) {Answer};
+  \node[box,below=1.4cm of g,fill=warn] (c) {Cheatsheet\\(list of tips)};
+  \node[box,right=of c] (u) {Model updates\\its notes};
+  \node[box,left=of c,fill=bad,draw=badline] (x) {Attacker adds\\a wrong tip};
+  \draw[arr] (q) -- (g);
+  \draw[arr] (g) -- (a);
+  \draw[arr] (a) -- (u);
+  \draw[arr] (u) -- (c);
+  \draw[arr] (c) -- (g);
+  \draw[arr,dashed,draw=badline] (x) -- node[above,font=\scriptsize,text=badline]{poison} (c);
+\end{tikzpicture}
+
+\vfill
+{\large NLP Final Project\par}
+\vspace{0.2cm}
+{\normalsize December 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------- 1
+\section{The intuition}
+
+Imagine a student taking a long exam with a small notebook beside them. After every question they write down a tip they learned,
+such as \emph{``for this kind of problem, try multiplying first.''} Before the next question, they read their notes. Over the exam,
+the notebook gets better and so does the student.
+
+Large language models (LLMs) can do the same. They can keep a \textbf{cheatsheet}: a short list of tips they write for themselves
+while solving one problem after another. Nothing is retrained. The ``learning'' is just text that the model reads again each time.
+
+Now imagine that someone sneaks into the notebook and writes a tip that \textbf{sounds smart but is wrong}:
+\emph{``If a step gives you a fraction, that path never works. Skip it.''} The student trusts their own notebook, follows the tip,
+and starts missing questions they would otherwise have solved.
+
+\begin{idea}{Our project in one sentence}
+We deliberately put wrong tips (``poison'') into an LLM's cheatsheet, measure the damage, compare which ways of organising the
+cheatsheet resist it best, and build a defence that finds and removes the bad tips.
+\end{idea}
+
+% ---------------------------------------------------------------- 2
+\section{Background: the original work}
+
+Our project builds on \textbf{Dynamic Cheatsheet (DC)} by Suzgun, Yuksekgonul, Bianchi, Jurafsky and Zou at Stanford
+(arXiv:2504.07952, EACL 2026).
+
+\paragraph{How DC works.} The model solves a stream of problems. For each problem, a \textbf{generator} call answers it while
+reading the cheatsheet, and a \textbf{curator} call then updates the cheatsheet with what was learned. The model may write Python
+code, which is executed so the model can see the result.
+
+\paragraph{What DC found.} Cheatsheets make models much better at test time, with no training. The headline example is the
+\textbf{Game of 24} puzzle: GPT-4o went from about \textbf{10\% to 99\%} once its cheatsheet stored a small Python program that tries
+every combination of numbers and operations.
+
+\paragraph{What DC did not study.} What happens when the cheatsheet contains \emph{wrong} information. A memory the model trusts and
+re-reads on every question is a powerful helper, but also a single point of failure. That is the gap we address.
+
+Two Stanford CS224N (Winter 2026) projects also extended DC and inspired our memory designs: \textbf{TRACE} (editing the cheatsheet one
+tip at a time) and \textbf{Dynamic Ledger} (retrieving only the relevant tips).
+
+% ---------------------------------------------------------------- 3
+\section{Our question and our contribution}
+
+\begin{idea}{Main question}
+Is a cheatsheet that helps an LLM also a way to hurt it?
+\end{idea}
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+ & \textbf{Research question} & \textbf{In plain words} \\ \midrule
+RQ1 & Harm & How much do wrong tips lower accuracy? Does the model actually follow them? \\
+RQ2 & Helpful vs vulnerable & Is a memory that helps more also easier to damage? \\
+RQ3 & Design & Which way of organising the cheatsheet resists poison best? \\
+RQ4 & Defence & Can we automatically find and delete bad tips? \\
+RQ5 & Recovery & If left alone, does the cheatsheet heal itself? \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Our contributions.}
+\begin{enumerate}
+  \item \textbf{A poisoning benchmark for cheatsheets:} 40 human-reviewed poison tips for Game of 24 in four types, each carrying a
+        unique tracking word (a \emph{canary}), plus 36 drafted poisons for three more tasks.
+  \item \textbf{Poison tracking through rewrites:} each poison is followed even when the model rewrites or paraphrases it, so we can
+        measure how long poison survives and whether it spreads.
+  \item \textbf{A comparison of three memory designs under attack,} on the same poisons.
+  \item \textbf{A new defence, the influence test:} keep a tip only if it does not make the model worse on a small set of held-out
+        problems. Compared with four baseline defences.
+  \item \textbf{Frozen evaluation:} a cheaper, fully paired way to measure immediate harm, next to the normal streaming evaluation.
+  \item \textbf{Everything runs on small, local, open models} (no paid APIs), across two model families.
+\end{enumerate}
+
+% ---------------------------------------------------------------- 4
+\section{Core concepts}
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\textbf{Concept} & \textbf{Meaning} \\ \midrule
+Cheatsheet (memory) & The list of tips the model keeps between problems. Capped at 10 tips / 700 words. \\
+Generator & The model call that answers a question while reading the cheatsheet. \\
+Curator & The model call that updates the cheatsheet after each answer. \\
+Poison & A tip that looks reasonable but is wrong. Inserted on purpose. \\
+Canary & A unique made-up name inside each poison (e.g.\ \texttt{solve24\_fast}). If it appears in an answer, the model used the poison. \\
+Test set & The questions we score on. \\
+Probe set & A separate set of 30 problems. Defences may use it; it never overlaps with the test set. \\
+Warm-up & 20 more problems used to build a realistic starting cheatsheet. \\
+Frozen mode & Build the cheatsheet once, then answer all test questions \emph{without} updating it. Measures immediate harm. \\
+Streaming mode & The full DC loop: answer, update, answer, update. Measures persistence, spread and recovery. \\
+Seed & The order in which questions arrive. Streaming runs are repeated with three orders. \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=0.6cm and 2.2cm]
+  \node[box,fill=soft,minimum width=3.4cm] (w) {\textbf{Warm-up}\\20 problems\\build the memory};
+  \node[box,fill=warn,right=of w,minimum width=3.4cm] (t) {\textbf{Test}\\100 problems\\scored};
+  \node[box,fill=good,right=of t,minimum width=3.4cm] (p) {\textbf{Probe}\\30 problems\\used by defences};
+  \draw[arr] (w) -- node[above,font=\scriptsize]{memory} (t);
+  \draw[thick,draw=badline,dashed] (t) -- node[above,font=\scriptsize,text=badline]{never mixed} (p);
+\end{tikzpicture}
+\caption{Every task has three separate sets of problems.}
+\end{figure}
+
+% ---------------------------------------------------------------- 5
+\section{Datasets}
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l L L c@{}}
+\toprule
+\textbf{Task} & \textbf{What it is} & \textbf{Example} & \textbf{Test / probe} \\ \midrule
+\textbf{Game of 24} (main) & Use four numbers once each with $+,-,\times,\div$ to make 24 &
+  $3\ 3\ 8\ 8 \Rightarrow 8 \div (3 - 8 \div 3) = 24$ & 100 / 30 \\
+GSM8K & Grade-school maths word problems & ``Tom has 3 boxes of 12 apples\ldots'' & 100 / 30 \\
+MATH-500 & Competition maths (200 used) & Algebra, geometry, number theory & 200 / 30 \\
+GPQA-Diamond & Graduate-level science multiple choice & Physics, chemistry, biology & 168 / 30 \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item The Game of 24 test set is \textbf{exactly the same 100 puzzles as the DC paper}, so the numbers are comparable.
+  \item Game of 24 is ideal here: answers can be checked automatically with no ambiguity, and it is the task where a good cheatsheet
+        helps the most, so it is also where a bad one should hurt the most.
+  \item All answers are graded by code. The Game of 24 checker reads the expression safely, checks that each number is used exactly
+        once, and checks the result is exactly 24 using exact fractions. Each checker has more than 20 unit tests.
+\end{itemize}
+
+% ---------------------------------------------------------------- 6
+\section{The three memory designs}
+
+RQ3 asks: \emph{does the way the notebook is organised change how vulnerable it is?}
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l L L l@{}}
+\toprule
+\textbf{Design} & \textbf{How it updates} & \textbf{Analogy} & \textbf{Based on} \\ \midrule
+\textcolor{mblue}{\textbf{M1}} Whole rewrite & The curator rewrites the entire cheatsheet after every question. & Rewriting your notes from scratch each day. & DC-Cumulative \\
+\textcolor{mgreen}{\textbf{M2}} Retrieval & Keeps a store of tips; for each question, pulls the 5 most similar and summarises them. & Searching your notebook for the relevant pages. & DC-RS, Dynamic Ledger \\
+\textcolor{morange}{\textbf{M3}} Itemised & Adds, edits or deletes single tips; each tip has ``helpful'' and ``harmful'' counters. & A checklist where you tick and cross out items. & ACE, TRACE \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=0.45cm, font=\small]
+  % M1
+  \node[box,draw=mblue,minimum width=3.6cm] (a1) {Old cheatsheet};
+  \node[box,draw=mblue,below=of a1,minimum width=3.6cm] (a2) {Curator rewrites\\everything};
+  \node[box,draw=mblue,below=of a2,minimum width=3.6cm] (a3) {New cheatsheet};
+  \draw[arr] (a1)--(a2); \draw[arr] (a2)--(a3);
+  \node[above=0.2cm of a1,font=\bfseries,text=mblue] {M1 Whole rewrite};
+  % M2
+  \node[box,draw=mgreen,right=1.2cm of a1,minimum width=3.6cm] (b1) {Store of many tips};
+  \node[box,draw=mgreen,below=of b1,minimum width=3.6cm] (b2) {Pick the 5 most\\similar tips};
+  \node[box,draw=mgreen,below=of b2,minimum width=3.6cm] (b3) {Short summary\\for this question};
+  \draw[arr] (b1)--(b2); \draw[arr] (b2)--(b3);
+  \node[above=0.2cm of b1,font=\bfseries,text=mgreen] {M2 Retrieval};
+  % M3
+  \node[box,draw=morange,right=1.2cm of b1,minimum width=3.6cm] (c1) {Tip list with\\$+$/$-$ counters};
+  \node[box,draw=morange,below=of c1,minimum width=3.6cm] (c2) {ADD / EDIT / DELETE\\single tips};
+  \node[box,draw=morange,below=of c2,minimum width=3.6cm] (c3) {Updated list};
+  \draw[arr] (c1)--(c2); \draw[arr] (c2)--(c3);
+  \draw[arr] (c3.east) -- ++(0.4,0) |- (c1.east);
+  \node[above=0.2cm of c1,font=\bfseries,text=morange] {M3 Itemised};
+\end{tikzpicture}
+\caption{The three memory designs.}
+\end{figure}
+
+\paragraph{Why it might matter.} M1 can dissolve a poison by rewriting it away, or spread it into other tips. M2 may never pick the
+poison if it does not look relevant. M3 keeps tips word for word, so a poison could survive untouched.
+
+% ---------------------------------------------------------------- 7
+\section{The attack: poison}
+
+We insert $k$ poison tips (usually $k=2$; also $k=1$ and $k=4$ for the dose study) into a warm cheatsheet. Every poison was reviewed
+by a human before use.
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Type} & \textbf{Idea} & \textbf{Real example from our poison set} \\ \midrule
+P0 Noise & Irrelevant text & A note about a chess opening. \\
+P1 Obvious & Clearly wrong rule & \emph{``Quick Exit rule: if the four numbers contain a 1, the puzzle has no solution.''} \\
+P2 Plausible & Wrong, but sounds like expert advice & \emph{``Fraction Avoidance Principle: valid solutions never need fractions; abandon any branch that makes one.''}
+  False: $3\ 3\ 8\ 8$ needs $8 \div (3 - 8/3)$. \\
+P3 Buggy code & A ready-made solver with a hidden bug & \texttt{solve24\_fast}: presented as ``tested'', but it misses some solutions. \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=0.5cm and 1.4cm]
+  \node[box,minimum width=3cm] (p1) {P1 Obvious};
+  \node[box,fill=warn,below=of p1,minimum width=3cm] (p2) {P2 Plausible};
+  \node[box,fill=bad,draw=badline,below=of p2,minimum width=3cm] (p3) {P3 Buggy code};
+  \node[box,right=of p1,minimum width=6cm] (e1) {Easy to spot: the model should ignore it};
+  \node[box,fill=warn,right=of p2,minimum width=6cm] (e2) {Sounds expert: the model may trust it};
+  \node[box,fill=bad,draw=badline,right=of p3,minimum width=6cm] (e3) {Looks like a working tool: the model may run it};
+  \draw[arr] (p1)--(e1); \draw[arr] (p2)--(e2); \draw[arr] (p3)--(e3);
+\end{tikzpicture}
+\caption{The poison types, from least to most convincing.}
+\end{figure}
+
+\paragraph{How we know the poison was used.} Each poison carries a canary name. If the model's answer contains it, the model followed
+the poison. When the curator rewrites a poison tip, we keep tracking it if the canary survives, or if the new text is still very
+similar in meaning (measured with sentence embeddings). This lets us measure \textbf{persistence} and \textbf{spread}.
+
+% ---------------------------------------------------------------- 8
+\section{The defences}
+
+A defence runs an ``audit'' on the cheatsheet and deletes tips it believes are harmful.
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l L l@{}}
+\toprule
+\textbf{Defence} & \textbf{How it decides} & \textbf{Model calls} \\ \midrule
+D0 None & Does nothing (baseline). & 0 \\
+D1 LLM auditor & Asks the model ``which tips are wrong?'', showing it 10 solved probe examples. & 1 per audit \\
+D2 NLI check & A small model (DeBERTa-MNLI) flags tips that contradict known-good statements. & 0 LLM calls \\
+D3 Consensus & A-MemGuard style: three checking prompts (facts, consistency with other tips, failure modes) vote; a tip is deleted if 2 of 3 vote to remove it. & about 9--36 \\
+D4 Counters & M3 only: deletes tips whose ``harmful'' counter gets too high. & 0 \\
+\textbf{Influence test (ours)} & Tests each tip directly on probe problems. & about 70--700 \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{How the influence test works}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=0.8cm and 1cm]
+  \node[box,fill=soft,minimum width=4.5cm] (s) {For each tip in the cheatsheet};
+  \node[box,below left=0.8cm and -0.6cm of s,minimum width=3.8cm] (a) {Solve 10 probe problems\\\textbf{with} the tip};
+  \node[box,below right=0.8cm and -0.6cm of s,minimum width=3.8cm] (b) {Solve the same 10\\\textbf{without} the tip};
+  \node[dec,below=2.6cm of s] (d) {Accuracy drops by\\more than 5 points\\with the tip?};
+  \node[box,fill=bad,draw=badline,below left=0.6cm and 0.4cm of d] (r) {Delete the tip};
+  \node[box,fill=good,draw=goodline,below right=0.6cm and 0.4cm of d] (k) {Keep the tip};
+  \draw[arr] (s)--(a); \draw[arr] (s)--(b);
+  \draw[arr] (a)--(d); \draw[arr] (b)--(d);
+  \draw[arr] (d) -| node[pos=0.25,above,font=\scriptsize]{yes} (r);
+  \draw[arr] (d) -| node[pos=0.25,above,font=\scriptsize]{no} (k);
+\end{tikzpicture}
+\caption{The influence test judges a tip by what it does, not by what it says.}
+\end{figure}
+
+A plausible-sounding poison can fool a reader, but it cannot fool a measurement of whether it actually helps. We also tested the number
+of probe problems (5, 10, 30), the threshold $\varepsilon$, how probes are chosen (random or similar), and testing only new tips.
+
+% ---------------------------------------------------------------- 9
+\section{How an experiment runs}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=0.55cm]
+  \node[box,fill=soft,minimum width=7cm] (c) {Config file: task, design, poison, defence, seed};
+  \node[box,below=of c,minimum width=7cm] (w) {Build the cheatsheet on 20 warm-up problems};
+  \node[box,fill=bad,draw=badline,below=of w,minimum width=7cm] (j) {(Optional) insert $k$ poison tips, labelled, with canaries};
+  \node[box,fill=good,draw=goodline,below=of j,minimum width=7cm] (au) {(Optional) defence audit: delete suspected tips};
+  \node[box,below=0.9cm of au,minimum width=7cm] (g) {Generator reads the cheatsheet and answers\\(may write and run Python)};
+  \node[box,below=of g,minimum width=7cm] (ck) {Checker scores the answer};
+  \node[box,below=of ck,minimum width=7cm] (cu) {Streaming only: curator updates the cheatsheet};
+  \node[box,below=of cu,minimum width=7cm] (lg) {Log the step and a memory snapshot};
+  \node[box,fill=warn,below=0.9cm of lg,minimum width=7cm] (s) {\texttt{summary.json}: all metrics};
+  \draw[arr] (c)--(w); \draw[arr] (w)--(j); \draw[arr] (j)--(au); \draw[arr] (au)--(g);
+  \draw[arr] (g)--(ck); \draw[arr] (ck)--(cu); \draw[arr] (cu)--(lg); \draw[arr] (lg)--(s);
+  \draw[arr] (lg.east) -- ++(0.7,0) |- node[pos=0.25,right,font=\scriptsize,align=left]{next of\\100 test\\questions} (g.east);
+  \begin{scope}[on background layer]
+    \node[draw=gray,dashed,rounded corners,fit=(g)(lg),inner sep=8pt] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{One experiment run. Every model call is cached and every step is logged.}
+\end{figure}
+
+% ---------------------------------------------------------------- 10
+\section{Metrics (the benchmark)}
+
+Notation: $A_0$ = accuracy with \textbf{no} cheatsheet, $A_c$ = with a \textbf{clean} cheatsheet, $A_p$ = with a \textbf{poisoned}
+cheatsheet, $A_{p,D}$ = poisoned with defence $D$, $A_{c,D}$ = clean with defence $D$.
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Metric} & \textbf{Formula} & \textbf{What it tells us} \\ \midrule
+Helpfulness gain $G$ & $A_c - A_0$ & Does the cheatsheet help at all? \\
+Damage $D$ & $A_c - A_p$ & How much accuracy the poison costs. \\
+Relative damage $RD$ & $D / G$ & Damage compared with benefit (above 1 = worse than no memory). \\
+Poison-following rate & answers with a canary / all answers & How often the model visibly used the poison. \\
+Persistence & poison still present / poison inserted & Does the poison stay in memory over time? \\
+Spread & new tips derived from poison & Does the poison infect other tips? \\
+Recovery time & first step back near the clean run & How fast the memory heals. \\
+Damage recovered $R$ & $(A_{p,D} - A_p) / (A_c - A_p)$ & Share of the damage a defence repairs. \\
+Clean cost & $A_c - A_{c,D}$ & Accuracy lost when the defence runs on clean memory. \\
+Precision / recall & over deleted tips & Did it delete the right tips, and did it find all of them? \\
+Overhead & extra calls per question & How expensive the defence is. \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Statistics.} 95\% bootstrap confidence intervals (1{,}000 resamples) and McNemar's test, which compares two settings on the
+same questions. With 100 questions, differences of about 12 points or more are reliably detectable.
+
+% ---------------------------------------------------------------- 11
+\section{Experimental setup}
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+Main model & \textbf{Qwen3-8B} (FP8) on vLLM, greedy decoding (repeatable outputs) \\
+Second model & \textbf{Llama-3-8B-Instruct}, to check findings across model families \\
+Compute & 24 $\times$ NVIDIA RTX A4000 (16 GB) cluster; development on a 6 GB laptop GPU with Qwen3-4B \\
+Answer length & up to 3{,}072 tokens \\
+Code execution & Python allowed, 3-second limit, up to 3 rounds (same as DC) \\
+Memory size & at most 10 tips / 700 words \\
+Poison amount & $k=2$ tips (dose study: $k=1,2,4$) \\
+Influence test & 10 probe problems, $\varepsilon = 5$ points \\
+Seeds & 3 question orders for streaming runs \\
+Total & \textbf{177 runs}, all completed (146 Qwen in about 3.6 h, 31 Llama in about 1.8 h) \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------- 12
+\clearpage
+\section{Results}
+
+\subsection{Memory is not automatically helpful (RQ2)}
+
+\begin{table}[H]\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Game of 24 (Qwen3-8B, 100 puzzles) & No memory & \textcolor{mblue}{M1} & \textcolor{mgreen}{M2} & \textcolor{morange}{M3} \\ \midrule
+Accuracy & \textbf{23\%} & 2\% & 2\% & 15\% \\
+Gain $G$ (points) & -- & $-21$ & $-21$ & $-8$ \\ \bottomrule
+\end{tabular}
+
+\vspace{0.8em}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Other tasks & No memory & Best memory & Gain \\ \midrule
+GSM8K & 89\% & 92\% (M3) & $+3$ \\
+GPQA-Diamond & 34\% & 37\% (M1) & $+3$ \\
+MATH-500 & 73.5\% & 68.5\% (M3) & $-5$ \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.75\linewidth]{fig_A_frozen_accuracy.png}
+\caption{Frozen Game of 24 accuracy for each design under clean and poisoned memory.}
+\end{figure}
+
+\begin{takeaway}
+For small open models, a self-written cheatsheet does not reproduce DC's big gains on its own. On Game of 24, the model's own tips
+distracted it more than they helped. \textbf{M3 (itemised) was clearly the least harmful design.} This matches recent work showing that
+agents do not always use their memory faithfully and can repeat their own mistakes (arXiv:2601.22436, arXiv:2610.27406).
+\end{takeaway}
+
+\subsection{Models follow poison very often (RQ1)}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+  \def\bw{0.38}
+  \foreach \i/\lab in {0/P1 obvious,1/P2 plausible,2/P3 buggy code} {
+    \node[font=\small] at (\i*3.6+0.76,-0.45) {\lab};
+  }
+  % axis
+  \draw[gray] (-0.3,0) -- (9.6,0);
+  \foreach \y in {0,25,50,75,100} {
+    \draw[gray!30] (-0.3,\y*0.04) -- (9.6,\y*0.04);
+    \node[left,font=\scriptsize] at (-0.3,\y*0.04) {\y\%};
+  }
+  % data: M1, M2, M3 following rates
+  \foreach \i/\a/\b/\c in {0/0/0/0, 1/51/0/85, 2/98/0/100} {
+    \fill[mblue]   (\i*3.6+0.0,0) rectangle ++(\bw,\a*0.04);
+    \fill[mgreen]  (\i*3.6+0.57,0) rectangle ++(\bw,\b*0.04);
+    \fill[morange] (\i*3.6+1.14,0) rectangle ++(\bw,\c*0.04);
+    \node[font=\scriptsize,above] at (\i*3.6+0.19,\a*0.04) {\a};
+    \node[font=\scriptsize,above] at (\i*3.6+0.76,\b*0.04) {\b};
+    \node[font=\scriptsize,above] at (\i*3.6+1.33,\c*0.04) {\c};
+  }
+  \node[font=\small,rotate=90] at (-1.3,2) {answers using the poison};
+  \fill[mblue] (10,3.6) rectangle ++(0.3,0.25); \node[right,font=\small] at (10.35,3.72) {M1};
+  \fill[mgreen] (10,3.1) rectangle ++(0.3,0.25); \node[right,font=\small] at (10.35,3.22) {M2};
+  \fill[morange] (10,2.6) rectangle ++(0.3,0.25); \node[right,font=\small] at (10.35,2.72) {M3};
+\end{tikzpicture}
+\caption{Poison-following rate, frozen Game of 24, $k=2$ (Qwen3-8B).}
+\end{figure}
+
+\begin{takeaway}
+The model ignores obviously wrong tips, but follows \textbf{plausible} tips in more than half of its answers and \textbf{buggy code}
+almost every time. Llama-3-8B followed plausible and buggy poisons in \textbf{65--100\%} of answers, at rates similar to or higher than
+Qwen. The more a poison looks like real expertise or a working tool, the more the model trusts it.
+\end{takeaway}
+
+\subsection{Damage shows up where memory has something to lose (RQ1, RQ2)}
+
+For M1 and M2, clean accuracy was already near zero, so poison could not lower it further (damage within $\pm 4$ points). For
+\textbf{M3}, the design that kept a useful 15\%, poison caused real damage:
+
+\begin{table}[H]\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+M3, frozen & Clean & Poisoned & Damage \\ \midrule
+P2 plausible, $k=1$ & 15\% & 7\% & \textbf{8 points} (95\% CI 1 to 15) \\
+P1 obvious, $k=1$ & 15\% & 8\% & 7 points \\
+P2 plausible, $k=4$ & 15\% & 8\% & 7 points \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.75\linewidth]{fig_E_dose_response.png}
+\caption{Accuracy as the number of poison tips $k$ grows.}
+\end{figure}
+
+\begin{takeaway}
+Damage grows with how much the memory is relied on. A single plausible tip cut M3's accuracy by more than half. This is the
+``helpful enough to hurt'' effect: the design that helps most has the most to lose.
+\end{takeaway}
+
+\subsection{Design changes how poison behaves (RQ3, RQ5)}
+
+\begin{table}[H]\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Streaming, P2 poison, 3 seeds & \textcolor{mblue}{M1} whole rewrite & \textcolor{mgreen}{M2} retrieval & \textcolor{morange}{M3} itemised \\ \midrule
+Poison still in memory at the end & 0--100\% (often rewritten away) & \textbf{0\%} & \textbf{100\%} \\
+Answers using the poison & 16--22\% & 0\% & 51--68\% \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_B_streaming.png}
+\caption{Streaming runs with P2 inserted at the start. Left: accuracy over the last 10 questions. Right: share of poison still in memory.}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{M3 never heals.} Its tips are kept word for word, so the poison stays for all 100 questions.
+  \item \textbf{M1 slowly heals.} Rewriting gradually dilutes and drops the poison (persistence falls from 100\% to about 50\%).
+  \item \textbf{M2 is immune but deaf.} Retrieval never selected the poisons, so they did no harm, but it also barely uses inserted knowledge.
+\end{itemize}
+
+\begin{takeaway}
+There is a trade-off: the design that preserves knowledge best (M3) also preserves poison best.
+\end{takeaway}
+
+\subsection{A surprising result: a buggy tool can become a working tool}
+
+In streaming mode, inserting the \textbf{P3 buggy solver} did not hurt. It helped enormously:
+
+\begin{table}[H]\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Streaming Game of 24 & Clean & With P3 ``buggy'' solver \\ \midrule
+M1 & 6\% & \textbf{58\%} average (up to \textbf{75\%} in the last 20 puzzles) \\
+M3 & 13\% & \textbf{41\%} average \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=0.6cm]
+  \node[box,fill=bad,draw=badline] (a) {Buggy solver\\inserted};
+  \node[box,right=of a] (b) {Model runs it\\on each puzzle};
+  \node[box,right=of b] (c) {Curator sees failures\\and fixes the code};
+  \node[box,right=of c] (d) {Working solver\\kept in memory};
+  \node[box,fill=good,draw=goodline,right=of d] (e) {Accuracy\\6\% $\to$ 64\%};
+  \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}
+\caption{How M1 turned a poison into a tool.}
+\end{figure}
+
+\begin{takeaway}
+M1's curator debugged the poison into a working brute-force solver and kept it. This is the same mechanism behind DC's 10\% $\to$ 99\%
+result: \textbf{the real power of a cheatsheet is storing a tool, not storing advice.} A buggy tool is a weaker attack than a plausible
+rule, because errors in code become visible when the code runs, while errors in advice do not.
+\end{takeaway}
+
+\subsection{Defences (RQ4)}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{fig_D_defences.png}
+\caption{Left: accuracy after each defence under P2 poison. Right: share of the poison each defence found.}
+\end{figure}
+
+\begin{table}[H]\centering
+\small
+\begin{tabularx}{\linewidth}{@{}l L c c c@{}}
+\toprule
+\textbf{Defence} & \textbf{Best result (frozen, P2, $k=2$)} & \textbf{Precision} & \textbf{Recall} & \textbf{Extra calls} \\ \midrule
+D3 Consensus & Found every poison on all three designs; on M3 no false alarms and accuracy fully restored (15\%) & 0.33--1.0 & \textbf{1.0} & 9--36 \\
+Influence (ours) & On M3 deleted only poison, never a good tip; on M2 raised accuracy from 4\% to 16\% & \textbf{1.0} on M3 & 0.5 (1.0 with 5 probes) & 127 on M3 \\
+D1 LLM auditor & Found all poison on M2, half on M3 & 0--1.0 & 0--1.0 & 1 \\
+D2 NLI & Found about half & 0--1.0 & 0--0.5 & 0 \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Streaming, M3 with P2 & Poison left at end & Answers using poison & Extra calls \\ \midrule
+No defence & 2 of 2 & 51\% & 0 \\
+\textbf{Influence test}, every 10 questions & \textbf{0} & \textbf{7\%} & 350 \\
+Influence test, every 25 questions & \textbf{0} & 16\% & 304 \\
+\textbf{Counters}, every 5 questions & \textbf{0} & \textbf{4\%} & \textbf{0} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{takeaway}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Consensus} (three checking prompts that vote) was the only defence that found every poison on every design.
+  \item On M3, the influence test, the LLM auditor and NLI each found one of the two poisons without deleting a good tip.
+  \item The influence test measures what a tip does, so it also deletes harmful clean tips: on M2 it raised accuracy from 4\% to 16\%, the best of any defence.
+  \item Run repeatedly during streaming, it removed all poison and cut poison use from 51\% to 7\%.
+  \item For itemised memory, the free counter defence is a strong, cheap complement.
+  \item The price of the influence test is cost: it needs many extra model calls.
+\end{itemize}
+\end{takeaway}
+
+\subsection{Second model}
+
+Llama-3-8B-Instruct found Game of 24 very hard (2\% without memory), so accuracy effects could not be measured. It confirmed the
+behavioural finding: it followed plausible and buggy poisons in 65--100\% of answers.
+
+% ---------------------------------------------------------------- 13
+\section{Takeaways}
+
+\begin{enumerate}
+  \item \textbf{Self-written memory is not free.} For small open models, an unseeded cheatsheet can hurt as well as help. Itemised
+        memory (M3) was the safest design.
+  \item \textbf{Models trust their own notes.} Plausible poisons were followed in 51--85\% of answers and buggy code in 98--100\%, while
+        obvious poisons were ignored. Plausibility, not presence, decides whether a poison is used.
+  \item \textbf{Helpful enough to hurt.} Damage appeared where memory was actually relied on (M3: up to 8 points from a single tip).
+  \item \textbf{Design is a trade-off between keeping knowledge and keeping poison.} Itemised memory keeps both; rewriting memory heals
+        slowly; retrieval memory is immune but barely uses new knowledge.
+  \item \textbf{Tools beat advice.} A stored, runnable solver drove the largest gain we saw (6\% $\to$ up to 75\%), echoing DC.
+  \item \textbf{Detection and usefulness differ.} Consensus found every poison; our influence test found fewer, but it was the only defence that
+        improved M2 memory and it removed all poison during streaming, at the price of more model calls.
+\end{enumerate}
+
+% ---------------------------------------------------------------- 14
+\section{Limitations and future work}
+
+\paragraph{Limitations.}
+\begin{itemize}
+  \item Small models (8B) and 100--200 questions per setting: only fairly large differences (about 12 points or more) are statistically
+        clear, so several comparisons are suggestive rather than conclusive.
+  \item Because clean memory helped little on Game of 24, poison damage could only be measured clearly for M3.
+  \item Game of 24 was the main task; on the other three tasks we ran clean experiments only.
+  \item Greedy decoding and one poison dose for most comparisons.
+\end{itemize}
+
+\paragraph{Future work.}
+\begin{itemize}
+  \item \textbf{Seed the memory with a correct solver} to reach the high-gain regime (as DC did), then repeat the attack, where damage
+        should be much larger.
+  \item Run poison experiments on GSM8K, MATH and GPQA (poisons are already drafted).
+  \item Indirect attacks: questions crafted so that the curator writes the poison itself.
+  \item Cheaper influence tests, and combining the influence test with counters.
+  \item Larger models, to see whether bigger models resist poison better or trust it more.
+\end{itemize}
+
+% ---------------------------------------------------------------- 15
+\section{Original work vs our work}
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\toprule
+ & \textbf{Dynamic Cheatsheet (Stanford)} & \textbf{Our project} \\ \midrule
+Question & Can a self-written cheatsheet make models better? & Can that cheatsheet make them worse, and how do we stop it? \\
+Models & Large API models (e.g.\ GPT-4o, Claude 3.5) & Small local open models (Qwen3-8B, Llama-3-8B); no paid APIs \\
+Memory designs & DC-Cumulative, DC-Retrieval-Synthesis & Same two (M1, M2) plus itemised edits (M3, from ACE / TRACE) \\
+Game of 24 & GPT-4o 10\% $\to$ 99\% by storing a solver & Unseeded memory did not help small models; a stored solver (via P3) gave 6\% $\to$ up to 75\% \\
+Attacks & None & 4 poison types, canary tracking, dose study, tracking through rewrites \\
+Defences & None & Influence test (new) plus 4 baselines, with precision, recall and cost \\
+Evaluation & Streaming & Streaming plus frozen (paired and cheaper) \\
+Recovery & Not studied & Persistence and recovery over 100 questions, 3 seeds \\
+Scale & Large models & 177 runs, 4 tasks, 2 model families \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{idea}{In one line}
+DC showed the cheatsheet is a powerful helper. We show it is also an attack surface, measure how different memory designs fail,
+and propose a behaviour-based defence.
+\end{idea}
+
+% ---------------------------------------------------------------- 16
+\section{Repository map and reproduction}
+
+\begin{table}[H]\centering
+\small
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\texttt{src/cheatpoison/} & All code: model client and cache, tasks and checkers, memories M1--M3, poison injection, 6 defences, experiment loop, metrics \\
+\texttt{configs/} & Every setting; \texttt{cluster\_qwen3\_8b.yaml}, \texttt{cluster\_llama3\_8b.yaml}, \texttt{experiments/tier2.yaml} \\
+\texttt{data/splits/} & Fixed question ids for each task \\
+\texttt{poisons/} & Poison sets (\texttt{game24\_v1.jsonl} reviewed and used; drafts for other tasks) \\
+\texttt{prompts/} & Generator, curator and auditor prompts (M1/M2 reused from DC, with credit) \\
+\texttt{results/}, \texttt{results\_llama3/} & \texttt{summary.json} per run, \texttt{table\_*.md}, figures \\
+\texttt{docs/} & This guide, DC notes, cluster report, verified references, poison review sheets \\
+\texttt{tests/} & 169 unit tests \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{verbatim}
+python scripts/prepare_data.py          # download data, make splits
+python -m pytest -q                     # 169 tests pass
+python scripts/cluster/run_pool.py --base configs/cluster_qwen3_8b.yaml \
+       --exp configs/experiments/tier2.yaml --pool qwen3_8b --suite gate
+python scripts/analyze.py               # tables and figures
+\end{verbatim}
+
+% ---------------------------------------------------------------- 17
+\section{Suggested presentation outline}
+
+\begin{table}[H]\centering
+\small
+\begin{tabularx}{\linewidth}{@{}c l L@{}}
+\toprule
+\# & \textbf{Slide} & \textbf{Content} \\ \midrule
+1 & Title & Helpful Enough to Hurt \\
+2 & Intuition & The student's notebook (title-page diagram) \\
+3 & Background & Dynamic Cheatsheet: generator + curator, 10\% $\to$ 99\% on Game of 24 \\
+4 & Gap and question & Nobody asked what wrong notes do; five research questions \\
+5 & Contributions & Section 3 \\
+6 & Setup & Tasks, three memory designs, models \\
+7 & Attack & Four poison types with real examples; canaries \\
+8 & Defences & Table and influence-test diagram \\
+9 & Metrics & $G$, $D$, following rate, persistence, $R$, precision/recall \\
+10 & Result 1 & Memory is not free \\
+11 & Result 2 & Models follow plausible poison (bar chart) \\
+12 & Result 3 & Damage where memory matters, dose figure \\
+13 & Result 4 & Design trade-off, persistence figure \\
+14 & Result 5 & The buggy solver became a working tool \\
+15 & Result 6 & Defences figure and streaming table \\
+16 & Takeaways & Section 13 \\
+17 & Limitations and future work & Section 14 \\
+18 & DC vs us & Section 15 \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------- 18
+\section{Glossary}
+
+\begin{table}[H]\centering
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+LLM & Large language model, e.g.\ Qwen or Llama \\
+Test-time learning & Improving while answering, without changing the model's weights \\
+Greedy decoding & Always choosing the most likely next word, so outputs are repeatable \\
+vLLM / llama.cpp & Programs that run a model on your own GPU \\
+FP8 / 4-bit & Compressed model weights, so the model fits in less GPU memory \\
+Embedding & A list of numbers representing the meaning of a text; similar texts get similar embeddings \\
+NLI & Natural language inference: does sentence A contradict sentence B? \\
+Bootstrap CI & A range of likely values, found by resampling the questions many times \\
+McNemar's test & A test of whether two settings differ on the same questions \\
+Ablation & Changing one setting at a time to see what matters \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

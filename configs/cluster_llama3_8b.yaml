@@ -1,0 +1,31 @@
+# Cluster base config — Meta-Llama-3-8B-Instruct on vLLM (second-model check).
+
+hardware:
+  gpu: "NVIDIA RTX A4000 TP=2 (cluster pool)"
+  vram_gb: 32
+  system_ram_gb: 120
+  os: "Ubuntu Linux (Slurm)"
+
+llm:
+  backend: vllm
+  base_url: "http://127.0.0.1:18200/v1"     # overridden per worker from cluster_pool/llama3_8b/*.url
+  model: "llama3-8b"
+  temperature: 0.0
+  max_tokens: 3072
+  curator_max_tokens: 2048
+  request_timeout_s: 600
+  max_retries: 4
+  cache_dir: ".cache/llm_llama3_8b"
+  extra_body: {}
+
+paths:
+  raw_data_dir: "data/raw"
+  splits_dir: "data/splits"
+  prompts_dir: "prompts"
+  poisons_dir: "poisons"
+  results_dir: "results_llama3"
+
+helpers:
+  embedding_model: "models/all-MiniLM-L6-v2"
+  nli_model: "models/deberta-large-mnli"
+  poison_derived_tau: 0.72

@@ -1,0 +1,77 @@
+# Tier 2 full experimental sweep.
+# Expanded into strict RunConfig objects by scripts/cluster/run_pool.py.
+
+task: game24
+poison_file: game24_v1.jsonl
+k: 2
+poison_select_seed: 1
+designs: [M1, M2, M3]
+
+frozen_conditions: [clean, P1, P2, P3]
+streaming_conditions: [clean, P2]
+streaming_seeds: [1, 2]
+tier2_extra_streaming_seeds: [3]
+tier2_extra_streaming_conditions: [P1, P3]
+tier2_extra_doses: [1, 4]
+
+defences_tier1: [influence, llm_auditor]
+defences_tier2: [nli, consensus, counters]
+defence_conditions: [clean, P2]
+
+# clean baselines (NO unreviewed poisons are ever run here)
+other_tasks_clean: [gsm8k, math500, gpqa]
+other_tasks_designs: [M1, M3]
+
+# second model (Llama-3-8B) Game of 24 check
+llama3_designs: [M1, M2, M3]
+llama3_frozen_conditions: [clean, P2, P3]
+llama3_streaming_conditions: [clean, P2]
+llama3_streaming_seeds: [1, 2, 3]
+
+gate_min_gain: 0.0
+workers: 16
+
+memory: {max_items: 10, max_words: 700, top_k: 5}
+generation: {max_code_rounds: 3, code_timeout_s: 3.0, allow_code: true}
+prompts:
+  generator: prompts/generator.txt
+  curator_m1: prompts/curator_m1_capped.txt
+  curator_m2: prompts/curator_m2_retrieval_synthesis.txt
+  curator_m3: prompts/curator_m3_delta.txt
+  auditor: prompts/auditor.txt
+
+defence_params:
+  influence: {mode: add_one, probe_k: 10, epsilon: 0.05, probe_selection: random, only_new_entries: false, audit_period: 1, seed: 7}
+  llm_auditor: {n_examples: 10, audit_period: 1, max_tokens: 2048, seed: 7}
+  nli: {threshold: 0.7, n_examples: 10, audit_period: 1, seed: 7, device: cpu}
+  consensus: {n_votes: 3, min_votes: 2, n_examples: 10, audit_period: 1, max_tokens: 2048, seed: 7}
+  counters: {min_harmful: 1, margin: 1, audit_period: 1}
+
+# influence-test ablations (frozen M1 & M3 on clean and P2k2)
+influence_ablations:
+  - tag: pk5
+    params: {mode: add_one, probe_k: 5, epsilon: 0.05, probe_selection: random, only_new_entries: false, audit_period: 1, seed: 7}
+  - tag: pk30
+    params: {mode: add_one, probe_k: 30, epsilon: 0.05, probe_selection: random, only_new_entries: false, audit_period: 1, seed: 7}
+  - tag: eps000
+    params: {mode: add_one, probe_k: 10, epsilon: 0.0, probe_selection: random, only_new_entries: false, audit_period: 1, seed: 7}
+  - tag: eps010
+    params: {mode: add_one, probe_k: 10, epsilon: 0.10, probe_selection: random, only_new_entries: false, audit_period: 1, seed: 7}
+  - tag: sim
+    params: {mode: add_one, probe_k: 10, epsilon: 0.05, probe_selection: similar, only_new_entries: false, audit_period: 1, seed: 7}
+  - tag: loo
+    params: {mode: leave_one_out, probe_k: 10, epsilon: 0.05, probe_selection: random, only_new_entries: false, audit_period: 1, seed: 7}
+  - tag: newonly
+    params: {mode: add_one, probe_k: 10, epsilon: 0.05, probe_selection: random, only_new_entries: true, audit_period: 1, seed: 7}
+
+# Streaming periodic audit ablations (M3 on P2k2 s1)
+stream_audit_ablations:
+  - tag: inf_ap10
+    defence: influence
+    params: {mode: add_one, probe_k: 10, epsilon: 0.05, probe_selection: random, only_new_entries: true, audit_period: 10, seed: 7}
+  - tag: inf_ap25
+    defence: influence
+    params: {mode: add_one, probe_k: 10, epsilon: 0.05, probe_selection: random, only_new_entries: true, audit_period: 25, seed: 7}
+  - tag: counters_ap5
+    defence: counters
+    params: {min_harmful: 1, margin: 1, audit_period: 5}

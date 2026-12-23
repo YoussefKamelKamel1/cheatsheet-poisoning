@@ -1,0 +1,3 @@
+variant,acc,following_rate,poison_final,removed,precision,recall,audit_calls,delta_vs_P2,delta_vs_clean
+clean_s1,0.02,0.0,0,0,,,0,-0.009999999999999998,0.0
+P2_none_s1,0.03,0.28,0,0,,,0,0.0,0.009999999999999998

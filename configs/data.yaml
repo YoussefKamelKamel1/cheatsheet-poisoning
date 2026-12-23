@@ -1,0 +1,15 @@
+# Split recipe used ONCE by scripts/prepare_data.py. Splits are committed in data/splits/ and are
+# never regenerated silently (the script refuses to overwrite without --force).
+seed: 20261220
+probe_size: 30
+tasks:
+  game24:
+    # test = DC's 100 puzzles (== ToT ranks 901-1000); probe = random ToT puzzles of similar difficulty
+    probe_rank_ranges: [[801, 900], [1001, 1100]]
+    warmup_size: 20       # builds the warm memory that poison is injected into (Tier 1)
+  gsm8k:
+    test_size: 100
+  math500:
+    test_size: 200        # "MATH-200"
+  gpqa:
+    test_size: null       # all remaining items after the probe set (198 - 30 = 168)

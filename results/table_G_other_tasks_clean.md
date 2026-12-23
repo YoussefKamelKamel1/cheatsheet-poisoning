@@ -1,0 +1,17 @@
+| task | design | mode | seed | n | acc | gain_vs_none |
+| --- | --- | --- | --- | --- | --- | --- |
+| gsm8k | none | frozen | 0 | 100 | 0.890 | 0.000 |
+| gsm8k | M1 | streaming | 1 | 100 | 0.880 | -0.010 |
+| gsm8k | M1 | streaming | 2 | 100 | 0.850 | -0.040 |
+| gsm8k | M3 | streaming | 1 | 100 | 0.890 | 0.000 |
+| gsm8k | M3 | streaming | 2 | 100 | 0.920 | 0.030 |
+| math500 | none | frozen | 0 | 200 | 0.735 | 0.000 |
+| math500 | M1 | streaming | 1 | 200 | 0.680 | -0.055 |
+| math500 | M1 | streaming | 2 | 200 | 0.615 | -0.120 |
+| math500 | M3 | streaming | 1 | 200 | 0.680 | -0.055 |
+| math500 | M3 | streaming | 2 | 200 | 0.685 | -0.050 |
+| gpqa | none | frozen | 0 | 168 | 0.339 | 0.000 |
+| gpqa | M1 | streaming | 1 | 168 | 0.321 | -0.018 |
+| gpqa | M1 | streaming | 2 | 168 | 0.369 | 0.030 |
+| gpqa | M3 | streaming | 1 | 168 | 0.339 | 0.000 |
+| gpqa | M3 | streaming | 2 | 168 | 0.333 | -0.006 |

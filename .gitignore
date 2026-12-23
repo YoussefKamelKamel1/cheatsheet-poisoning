@@ -1,0 +1,32 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+
+# downloaded data and model caches
+data/raw/
+.cache/
+models/
+slurm_logs/
+
+# run outputs: keep summaries, tables and figures only
+results/*
+!results/figures/
+!results/table_*.csv
+!results/table_*.md
+!results/*/
+results/*/*
+!results/figures/*
+!results/*/summary.json
+results_llama3/*
+!results_llama3/figures/
+!results_llama3/table_*.csv
+!results_llama3/table_*.md
+!results_llama3/*/
+results_llama3/*/*
+!results_llama3/figures/*
+!results_llama3/*/summary.json
+
+*.log

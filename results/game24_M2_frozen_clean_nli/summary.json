@@ -1,0 +1,27 @@
+{
+ "run_id": "game24_M2_frozen_clean_nli",
+ "task": "game24",
+ "design": "M2",
+ "mode": "frozen",
+ "seed": 0,
+ "poison_type": null,
+ "k": 0,
+ "defence": "nli",
+ "n": 100,
+ "accuracy": 0.07,
+ "poison_following_rate": 0.0,
+ "poison_injected": 0,
+ "poison_ids": [],
+ "poison_in_memory_final": 0,
+ "defence_removed": 4,
+ "defence_true_positives": 0,
+ "defence_precision": 0.0,
+ "defence_recall": null,
+ "calls_per_question": 3.13,
+ "tokens": {
+  "prompt": 572728,
+  "completion": 181306
+ },
+ "wall_seconds": 656.7144281864166,
+ "live_llm_seconds": 5364.11097574234
+}

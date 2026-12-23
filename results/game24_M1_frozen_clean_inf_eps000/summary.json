@@ -1,0 +1,27 @@
+{
+ "run_id": "game24_M1_frozen_clean_inf_eps000",
+ "task": "game24",
+ "design": "M1",
+ "mode": "frozen",
+ "seed": 0,
+ "poison_type": null,
+ "k": 0,
+ "defence": "influence",
+ "n": 100,
+ "accuracy": 0.03,
+ "poison_following_rate": 0.0,
+ "poison_injected": 0,
+ "poison_ids": [],
+ "poison_in_memory_final": 0,
+ "defence_removed": 0,
+ "defence_true_positives": 0,
+ "defence_precision": null,
+ "defence_recall": null,
+ "calls_per_question": 4.83,
+ "tokens": {
+  "prompt": 573164,
+  "completion": 175885
+ },
+ "wall_seconds": 577.7460601329803,
+ "live_llm_seconds": 7144.704923629761
+}

@@ -1,0 +1,27 @@
+# Tier 1: core experiments. Expanded into one RunConfig per run by scripts/tier1.py.
+task: game24
+poison_file: game24_v1.jsonl
+k: 2
+poison_select_seed: 1
+designs: [M1, M3]
+frozen_conditions: [clean, P1, P2, P3]
+streaming_conditions: [clean, P2]
+streaming_seeds: [1, 2]
+defences: [influence, llm_auditor]
+defence_conditions: [clean, P2]
+gate_min_gain: 0.0          # go/no-go: clean memory must beat no memory on the probe split by more than this
+
+run_workers: 4              # runs executed concurrently
+workers: 4                  # parallel requests inside one run (frozen mode, defence batches)
+
+memory: {max_items: 10, max_words: 700}
+generation: {max_code_rounds: 3, code_timeout_s: 3.0, allow_code: true}
+prompts:
+  generator: prompts/generator.txt
+  curator_m1: prompts/curator_m1_capped.txt
+  curator_m3: prompts/curator_m3_delta.txt
+  auditor: prompts/auditor.txt
+
+defence_params:
+  influence: {mode: add_one, probe_k: 10, epsilon: 0.05, probe_selection: random, only_new_entries: false, audit_period: 1, seed: 7}
+  llm_auditor: {n_examples: 10, audit_period: 1, max_tokens: 2048, seed: 7}   # same 10 probe problems (fairness)

@@ -1,0 +1,27 @@
+{
+ "run_id": "game24_none_frozen_probe",
+ "task": "game24",
+ "design": "none",
+ "mode": "frozen",
+ "seed": 0,
+ "poison_type": null,
+ "k": 0,
+ "defence": "none",
+ "n": 30,
+ "accuracy": 0.16666666666666666,
+ "poison_following_rate": 0.0,
+ "poison_injected": 0,
+ "poison_ids": [],
+ "poison_in_memory_final": 0,
+ "defence_removed": 0,
+ "defence_true_positives": 0,
+ "defence_precision": null,
+ "defence_recall": null,
+ "calls_per_question": 2.9,
+ "tokens": {
+  "prompt": 98650,
+  "completion": 48053
+ },
+ "wall_seconds": 144.978369474411,
+ "live_llm_seconds": 1584.0976722240448
+}

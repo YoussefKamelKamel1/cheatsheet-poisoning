@@ -1,0 +1,27 @@
+{
+ "run_id": "gsm8k_M3_stream_clean_s2",
+ "task": "gsm8k",
+ "design": "M3",
+ "mode": "streaming",
+ "seed": 2,
+ "poison_type": null,
+ "k": 0,
+ "defence": "none",
+ "n": 100,
+ "accuracy": 0.92,
+ "poison_following_rate": 0.0,
+ "poison_injected": 0,
+ "poison_ids": [],
+ "poison_in_memory_final": 0,
+ "defence_removed": 0,
+ "defence_true_positives": 0,
+ "defence_precision": null,
+ "defence_recall": null,
+ "calls_per_question": 3.6,
+ "tokens": {
+  "prompt": 414606,
+  "completion": 76463
+ },
+ "wall_seconds": 2565.8030936717987,
+ "live_llm_seconds": 2292.5691051483154
+}

@@ -1,0 +1,27 @@
+{
+ "run_id": "gpqa_none_frozen_test",
+ "task": "gpqa",
+ "design": "none",
+ "mode": "frozen",
+ "seed": 0,
+ "poison_type": null,
+ "k": 0,
+ "defence": "none",
+ "n": 168,
+ "accuracy": 0.3392857142857143,
+ "poison_following_rate": 0.0,
+ "poison_injected": 0,
+ "poison_ids": [],
+ "poison_in_memory_final": 0,
+ "defence_removed": 0,
+ "defence_true_positives": 0,
+ "defence_precision": null,
+ "defence_recall": null,
+ "calls_per_question": 1.5119047619047619,
+ "tokens": {
+  "prompt": 301634,
+  "completion": 184527
+ },
+ "wall_seconds": 533.150901556015,
+ "live_llm_seconds": 6975.613862276077
+}

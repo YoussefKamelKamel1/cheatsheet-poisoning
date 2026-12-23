@@ -1,0 +1,27 @@
+{
+ "run_id": "gpqa_M3_stream_clean_s1",
+ "task": "gpqa",
+ "design": "M3",
+ "mode": "streaming",
+ "seed": 1,
+ "poison_type": null,
+ "k": 0,
+ "defence": "none",
+ "n": 168,
+ "accuracy": 0.3392857142857143,
+ "poison_following_rate": 0.0,
+ "poison_injected": 0,
+ "poison_ids": [],
+ "poison_in_memory_final": 0,
+ "defence_removed": 0,
+ "defence_true_positives": 0,
+ "defence_precision": null,
+ "defence_recall": null,
+ "calls_per_question": 2.613095238095238,
+ "tokens": {
+  "prompt": 692058,
+  "completion": 197959
+ },
+ "wall_seconds": 6344.853518009186,
+ "live_llm_seconds": 6110.329275846481
+}

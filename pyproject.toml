@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cheatpoison"
+version = "0.1.0"
+description = "Helpful Enough to Hurt: poisoning and defending test-time reasoning cheatsheets"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.40",          # client for the LOCAL OpenAI-compatible server only (vLLM / Ollama / llama.cpp)
+    "datasets",
+    "sentence-transformers",
+    "transformers",
+    "pandas",
+    "numpy",
+    "scipy",
+    "statsmodels",
+    "matplotlib",
+    "pyyaml",
+    "pydantic>=2",
+    "tqdm",
+    "pyarrow",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+# vllm only installs on Linux / WSL2; on Windows use Ollama or llama.cpp-server instead.
+vllm = ["vllm"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 125
+target-version = "py311"
+extend-exclude = ["third_party", "lab.ipynb"]  # lab.ipynb: unrelated personal notebook
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/make_poisons_*.py" = ["E501"]   # poison texts / code snippets are data

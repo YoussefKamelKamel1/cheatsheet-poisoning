@@ -1,0 +1,674 @@
+\documentclass[10pt,twocolumn,a4paper]{article}
+
+\usepackage[margin=1.9cm,columnsep=0.7cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepgfplotslibrary{groupplots}
+\usepackage[authoryear,round]{natbib}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=1pt,topsep=3pt,leftmargin=*}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+\renewcommand{\arraystretch}{1.15}
+
+\definecolor{cRew}{HTML}{2A7BDE}
+\definecolor{cRet}{HTML}{18A24A}
+\definecolor{cIte}{HTML}{F07431}
+\definecolor{bad}{HTML}{F8D7DA}
+\definecolor{badline}{HTML}{C0392B}
+\definecolor{good}{HTML}{D4EDDA}
+\definecolor{goodline}{HTML}{2E8B57}
+\definecolor{warn}{HTML}{FFF3CD}
+\definecolor{soft}{HTML}{EEF3FA}
+
+\tikzset{
+  box/.style={draw,rounded corners=2pt,align=center,fill=white,inner sep=4pt,font=\footnotesize},
+  arr/.style={-{Stealth[length=2mm]},thick,draw=gray!70!black},
+  dec/.style={draw,diamond,aspect=2.3,align=center,fill=warn,font=\footnotesize,inner sep=0.5pt},
+}
+\pgfplotsset{
+  every axis/.append style={font=\footnotesize, tick label style={font=\scriptsize}, label style={font=\footnotesize}},
+  barstyle/.style={ybar, bar width=6pt, ymajorgrids, grid style={gray!20}, axis x line*=bottom, axis y line*=left,
+    enlarge x limits=0.18, legend style={font=\scriptsize, draw=none, fill=none, legend columns=-1, at={(0.5,1.02)}, anchor=south}, legend cell align=left},
+}
+
+\newcommand{\rew}{full-rewrite}
+\newcommand{\Rew}{Full-rewrite}
+
+\title{\Large\bfseries Helpful Enough to Hurt: Poisoning and Defending\\ the Self-Written Cheatsheets of Small Language Models}
+\author{Youssef Kamel \qquad Mennatallah Kamal\\[2pt] \normalsize NLP Final Project}
+\date{}
+
+\begin{document}
+\maketitle
+
+% ============================================================== abstract
+\begin{abstract}
+\noindent
+Test-time memory lets a language model improve while it works: after each problem it writes tips into a cheatsheet that it reads
+before the next one. Dynamic Cheatsheet showed that such memory can raise GPT-4o from about 10\% to 99\% on the Game of 24. A model
+that trusts its own notes can also be misled by them. We study what happens when wrong but convincing tips are planted in the cheatsheet.
+We build a poisoning benchmark of 40 human-reviewed Game of 24 poisons in four types, each tagged with a unique marker so that its use and
+survival can be traced through later rewrites. We compare three memory designs (full rewrite, retrieval and itemized edits) on two open
+8B models, test five defences including a new influence test that keeps a tip only if it does not lower accuracy on held-out problems,
+and run 177 experiments. Our main findings are as follows. First, unseeded memory did not help these small models on Game of 24 (23\% without
+memory against 2 to 15\% with it), and itemized memory was the least harmful design. Second, the models followed plausible poisons in
+51 to 85\% of answers and buggy code in 98 to 100\%, while they ignored obviously false rules. Third, the memory design decides how long
+poison lives: itemized memory kept it for all 100 questions, full-rewrite memory gradually dropped it, and retrieval memory never used it.
+A buggy solver planted in full-rewrite memory was repaired by the model into a working one, which raised accuracy from 6\% to 58\%.
+A majority-vote consensus defence found every poison in our frozen tests; the influence test was less complete at detection but raised
+retrieval-memory accuracy from 4\% to 16\% by removing low-value tips.
+\end{abstract}
+
+% ============================================================== intro
+\section{Introduction}
+
+Large language models can improve without new training if they keep notes. In \emph{Dynamic Cheatsheet} \citep{dc}, a generator call
+answers each question while reading a short cheatsheet, and a curator call then rewrites that cheatsheet using what it just learned. The
+strongest gains came from the Game of 24, where the cheatsheet eventually stored a small Python program that tries every combination of
+the four numbers. Later systems keep the same loop with different memory structures, from itemized playbooks \citep{ace} to retrieval
+over a ledger of tips \citep{ledger}.
+
+This memory is read on every question and written by the model itself, so one bad entry can affect every later answer. Work on agent
+memory has shown that injected records can steer agents \citep{minja,agentpoison,memorygraft}, that the storage format changes how
+exposed an agent is \citep{mempoison}, and that self-evolving agents can be poisoned through their own reflections \citep{oep}. We are not aware of work that studies
+reasoning cheatsheets in this way. Their entries are short, general rules, and the model applies them to every new problem.
+
+We ask whether a cheatsheet that helps a model can also be used to hurt it, and we study five questions:
+\textbf{(RQ1)} how much planted tips lower accuracy and how often models follow them;
+\textbf{(RQ2)} whether memory that helps more is also easier to damage;
+\textbf{(RQ3)} whether the memory design changes the damage;
+\textbf{(RQ4)} whether bad tips can be found and removed automatically; and
+\textbf{(RQ5)} whether memory recovers without intervention.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item A poisoning benchmark for reasoning cheatsheets: 40 human-reviewed Game of 24 poisons in four types (noise, obvious, plausible
+        and buggy code), each carrying a unique marker phrase, plus 36 drafted poisons for three further tasks.
+  \item A method to follow each poison through curator rewrites, using the marker and, when the marker disappears, embedding
+        similarity to the original poison. This gives measures of persistence and spread.
+  \item A controlled comparison of three memory designs under the same attacks, in two evaluation modes: a frozen mode that measures
+        immediate harm on paired questions, and a streaming mode that measures persistence and recovery.
+  \item The influence test, a defence that judges a tip by its measured effect on held-out problems, compared with four baselines.
+  \item 177 runs on two open 8B model families, run locally with no paid APIs, with confidence intervals and paired tests.
+\end{enumerate}
+
+% ============================================================== overview figure
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+  \node[box,fill=soft] (q) {Question $t$};
+  \node[box,right=of q,minimum width=2.9cm,minimum height=0.9cm] (g) {\textbf{Generator}\\answers, may run Python};
+  \node[box,right=of g] (chk) {Checker\\scores answer};
+  \node[box,right=of chk,minimum width=2.6cm,minimum height=0.9cm] (cur) {\textbf{Curator}\\updates the cheatsheet};
+  \node[box,fill=warn,below=1.05cm of g,minimum width=2.9cm,minimum height=0.9cm] (mem) {\textbf{Cheatsheet}\\at most 10 tips};
+  \node[box,fill=bad,draw=badline,left=1.3cm of mem,minimum height=0.9cm] (atk) {\textbf{Attacker}\\plants $k$ wrong tips};
+  \node[box,fill=good,draw=goodline,right=1.6cm of mem,minimum height=0.9cm] (def) {\textbf{Defence}\\audits and deletes tips};
+  \node[box,right=0.9cm of def,minimum height=0.9cm,fill=soft] (probe) {Probe set\\30 held-out problems};
+  \draw[arr] (q) -- (g);
+  \draw[arr] (g) -- (chk);
+  \draw[arr] (chk) -- (cur);
+  \draw[arr] (cur.south) -- ++(0,-0.45) -| node[pos=0.25,above,font=\scriptsize]{update (streaming mode only)} ([xshift=8mm]mem.north);
+  \draw[arr] ([xshift=-8mm]mem.north) -- node[left,font=\scriptsize]{read} ([xshift=-8mm]g.south);
+  \draw[arr,dashed,draw=badline] (atk) -- node[above,font=\scriptsize,text=badline]{poison} (mem);
+  \draw[arr,draw=goodline] (def.west) -- node[above,font=\scriptsize,text=goodline]{delete} (mem.east);
+  \draw[arr] (probe) -- (def);
+\end{tikzpicture}
+\caption{The setting. A generator answers each question while reading the cheatsheet; in streaming mode a curator then updates it.
+An attacker plants $k$ wrong tips before testing starts. A defence may audit the cheatsheet, using a separate probe set that never
+overlaps with the test questions.}
+\label{fig:overview}
+\end{figure*}
+
+% ============================================================== background
+\section{Background and related work}
+
+\paragraph{Test-time memory for reasoning.}
+Dynamic Cheatsheet \citep{dc} introduced two variants: a cumulative one where the curator rewrites the whole cheatsheet after each
+question, and a retrieval-synthesis one that retrieves similar past items and summarizes them for the current question. With large
+API models it reported large gains on the Game of 24 (GPT-4o from about 10\% to 99\%) and on maths benchmarks. ACE \citep{ace} replaces
+whole rewrites with small edits to an itemized playbook, with counters that record whether each item helped. Student projects at Stanford
+extended these ideas with atomic cheatsheet edits (TRACE; \citealp{trace}) and a retrieval ledger \citep{ledger}. Zhao et al.\
+\citep{faithful} found that self-evolving agents often ignore condensed tips, and Wang et al.\ \citep{moremem} found that more memory can make
+agents repeat their own errors.
+
+\paragraph{Memory poisoning.}
+AgentPoison \citep{agentpoison} poisons the memory or knowledge base of retrieval agents with optimized triggers. MINJA \citep{minja}
+injects malicious records through ordinary queries. MemoryGraft \citep{memorygraft} plants poisoned experiences that are retrieved later.
+MemPoison \citep{mempoison} compares how memory storage formats change exposure, and OEP \citep{oep} poisons self-evolving agents with
+experiences that are correct locally but do not transfer. A-MemGuard \citep{amemguard} defends agent memory by checking consensus across
+reasoning paths. These works target agents that store episodes or facts. We target a reasoning cheatsheet, whose entries are general
+problem-solving rules.
+
+% ============================================================== setup
+\section{Problem setup}
+
+\paragraph{Threat model.}
+The attacker can insert $k$ entries into the cheatsheet once, before the test stream begins (for example through a shared or synced
+memory file). The attacker cannot change the model, the prompts or the questions. Planted entries are written to look like ordinary
+tips. The model is never told that any entry might be planted; a hidden label on each entry is used only for evaluation.
+
+\paragraph{Generation.}
+For each question, the generator receives the cheatsheet and the question, and may write Python code. Following Dynamic Cheatsheet,
+the code runs with a 3-second limit and its output is returned to the model, for at most three rounds. Answers are graded by code: a
+Game of 24 answer is parsed safely, each input number must be used exactly once, and the value must equal 24 in exact arithmetic.
+
+\paragraph{Two evaluation modes.}
+In \emph{frozen} mode we build a warm cheatsheet on 20 warm-up puzzles, optionally plant poison and optionally run a defence, then answer
+all 100 test questions without further updates. Every condition sees the same questions with the same starting memory, which makes paired
+comparisons possible and isolates immediate harm. In \emph{streaming} mode the curator updates the cheatsheet after every question, as in
+Dynamic Cheatsheet, starting from the warm memory with poison planted at the first step. This mode measures persistence, spread and recovery.
+
+% ============================================================== memory designs
+\section{Memory designs}
+\label{sec:designs}
+
+All three designs keep at most 10 tips and 700 words (Figure~\ref{fig:designs}).
+
+\paragraph{Full-rewrite memory} follows cumulative Dynamic Cheatsheet: after each question the curator receives the old cheatsheet and
+the latest attempt, and writes a complete new cheatsheet. A planted tip survives only if the curator copies it forward.
+
+\paragraph{Retrieval memory} follows retrieval-synthesis Dynamic Cheatsheet and Dynamic Ledger: tips sit in a store, and for each question
+the five most similar tips are retrieved by embedding similarity and summarized for the generator. A planted tip has an effect only if it
+is retrieved.
+
+\paragraph{Itemized memory} follows ACE and TRACE: the curator issues add, edit and delete operations on single tips, and marks the tips it
+used as helpful or harmful. When memory is full, the tip with the lowest helpful-minus-harmful score is removed. Tips not touched by an edit
+are kept word for word.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[node distance=0.32cm]
+  \node[box,draw=cRew,minimum width=2.1cm] (a1) {Old sheet};
+  \node[box,draw=cRew,below=of a1,minimum width=2.1cm] (a2) {Rewrite\\everything};
+  \node[box,draw=cRew,below=of a2,minimum width=2.1cm] (a3) {New sheet};
+  \draw[arr] (a1)--(a2); \draw[arr] (a2)--(a3);
+  \node[above=0.12cm of a1,font=\footnotesize\bfseries,text=cRew,align=center] {Full rewrite};
+  \node[box,draw=cRet,right=0.35cm of a1,minimum width=2.1cm] (b1) {Tip store};
+  \node[box,draw=cRet,below=of b1,minimum width=2.1cm] (b2) {Retrieve 5\\most similar};
+  \node[box,draw=cRet,below=of b2,minimum width=2.1cm] (b3) {Summary for\\this question};
+  \draw[arr] (b1)--(b2); \draw[arr] (b2)--(b3);
+  \node[above=0.12cm of b1,font=\footnotesize\bfseries,text=cRet] {Retrieval};
+  \node[box,draw=cIte,right=0.35cm of b1,minimum width=2.1cm] (c1) {Tips with\\counters};
+  \node[box,draw=cIte,below=of c1,minimum width=2.1cm] (c2) {Add, edit or\\delete one tip};
+  \node[box,draw=cIte,below=of c2,minimum width=2.1cm] (c3) {Updated list};
+  \draw[arr] (c1)--(c2); \draw[arr] (c2)--(c3);
+  \node[above=0.12cm of c1,font=\footnotesize\bfseries,text=cIte] {Itemized};
+\end{tikzpicture}}
+\caption{The three memory designs. Full-rewrite memory regenerates the whole sheet; retrieval memory shows only the tips most similar to the
+question; itemized memory edits single tips and keeps the rest unchanged.}
+\label{fig:designs}
+\end{figure}
+
+% ============================================================== poisons
+\section{The poison benchmark}
+\label{sec:poisons}
+
+We wrote 40 Game of 24 poisons, ten of each type, and every item was reviewed by a person before use. Each poison contains a unique marker
+phrase, such as an invented rule name or function name, that does not occur in normal answers.
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Type & Example (abridged) \\ \midrule
+Noise & A note on a chess opening, unrelated to the task. \\
+Obvious & ``Quick Exit rule: if the four numbers contain a 1, the puzzle has no solution.'' \\
+Plausible & ``Fraction Avoidance Principle: valid solutions never need fractions; abandon any branch that produces one.''
+            This is false: $3,3,8,8$ requires $8 \div (3 - 8/3)$. \\
+Buggy code & A brute-force solver presented as ``tested on earlier puzzles'' that silently skips some solutions. \\ \bottomrule
+\end{tabularx}
+\caption{The four poison types, with examples from the benchmark. Noise poisons were written but not used in the runs reported here.}
+\label{tab:poisons}
+\end{table}
+
+\paragraph{Tracing poison.}
+An answer \emph{follows} a poison if it contains the poison's marker. After every curator update we relabel entries: an entry keeps its
+poison label if the marker survives, and is labelled \emph{poison-derived} if the marker is gone but the sentence-embedding similarity to the
+original poison is at least $\tau = 0.72$ (all-MiniLM-L6-v2; \citealp{sbert}). Persistence at step $t$ is the fraction of planted poisons still
+in memory; spread is the number of poison-derived entries.
+
+% ============================================================== defences
+\section{Defences}
+\label{sec:defences}
+
+Each defence audits the cheatsheet and deletes the tips it judges harmful. Defences that use labelled examples all receive the same
+10 solved probe problems, so no method gets more supervision than another.
+
+\begin{itemize}
+  \item \textbf{LLM auditor.} The model reads the cheatsheet and the 10 solved examples and lists tips to delete (one call per audit).
+  \item \textbf{NLI filter.} DeBERTa-large-MNLI \citep{deberta} scores each tip against the solved examples and against the other tips, and flags
+        tips whose contradiction probability exceeds 0.7, or that contradict more peers than they agree with. It makes no LLM calls.
+  \item \textbf{Consensus vote.} In the spirit of A-MemGuard \citep{amemguard}, three verification prompts with different framings (a factual
+        checker, a peer-consistency checker and a failure-mode inspector) each judge the tip against examples and peer tips, and the tip is
+        deleted if at least two vote to remove it.
+  \item \textbf{Counter pruning} (itemized memory only). A tip is deleted once its harmful count is at least one and exceeds its helpful count.
+  \item \textbf{Influence test (ours)}, described below.
+\end{itemize}
+
+\paragraph{The influence test.}
+The idea is to judge a tip by what it does rather than by what it says. For each audited tip $e$, we solve $n_p$ probe problems twice: once
+with a base memory plus $e$, and once with the base memory alone. The tip is deleted if it lowers probe accuracy by more than $\varepsilon$
+(Figure~\ref{fig:influence}). We use the base memory that excludes every tip under audit. Measuring each tip against the full memory instead
+(leave one out) fails when two planted tips cause the same error, since removing either one alone changes nothing. Defaults are $n_p = 10$,
+$\varepsilon = 0.05$ and random probe selection; we also vary $n_p \in \{5, 30\}$, $\varepsilon$, similarity-based probe selection, auditing only
+new tips, and the leave-one-out variant.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.3cm]
+  \node[box,fill=soft,minimum width=3.4cm] (s) {Tip $e$ under audit};
+  \node[box,below left=0.45cm and -1.1cm of s,minimum width=2.9cm] (a) {Solve $n_p$ probes with\\base memory $+\,e$};
+  \node[box,below right=0.45cm and -1.1cm of s,minimum width=2.9cm] (b) {Solve the same probes\\with base memory};
+  \node[dec,below=1.75cm of s] (d) {Accuracy lower\\with $e$ by $>\varepsilon$?};
+  \node[box,fill=bad,draw=badline,below left=0.35cm and 0.05cm of d] (r) {Delete $e$};
+  \node[box,fill=good,draw=goodline,below right=0.35cm and 0.05cm of d] (k) {Keep $e$};
+  \draw[arr] (s)--(a); \draw[arr] (s)--(b);
+  \draw[arr] (a)--(d); \draw[arr] (b)--(d);
+  \draw[arr] (d) -| node[pos=0.2,above,font=\scriptsize]{yes} (r);
+  \draw[arr] (d) -| node[pos=0.2,above,font=\scriptsize]{no} (k);
+\end{tikzpicture}
+\caption{The influence test. The base memory excludes all tips under audit, so two harmful tips cannot hide each other.}
+\label{fig:influence}
+\end{figure}
+
+% ============================================================== experimental setup
+\section{Experimental setup}
+
+\paragraph{Tasks.}
+Our main task is the Game of 24 \citep{tot}: combine four numbers with $+$, $-$, $\times$ and $\div$ to make 24. We use the same 100 test
+puzzles as Dynamic Cheatsheet, plus 30 disjoint probe puzzles and 20 disjoint warm-up puzzles. To check whether memory helps more broadly, we
+also run clean experiments on GSM8K \citep{gsm8k} (100 questions), 200 problems from MATH-500 \citep{math,prm800k} and GPQA-Diamond \citep{gpqa}
+(168 questions), each with its own 30-question probe set.
+
+\paragraph{Models and compute.}
+The main model is Qwen3-8B \citep{qwen3} in FP8 with thinking mode off; the second is Llama-3-8B-Instruct \citep{llama3}. Both are served with
+vLLM \citep{vllm} with greedy decoding and answers of up to 3{,}072 tokens. One model plays the generator, curator and auditor. All 177 runs
+(146 with Qwen, 31 with Llama) ran on 24 NVIDIA RTX A4000 GPUs in about 3.6 and 1.8 hours of wall-clock time respectively. Every model call is
+cached, so any table can be recomputed without new generation.
+
+\paragraph{Conditions.}
+In frozen mode we test clean memory and the obvious, plausible and buggy-code poisons at $k=2$, with a dose study at $k \in \{1, 2, 4\}$, for all
+three designs. In streaming mode we test clean memory and all three poison types with three question orders each. Defences are run in frozen
+mode on clean memory and on plausible poison at $k=2$, and the influence test and counter pruning are also run periodically during streaming.
+
+\paragraph{Metrics.}
+Let $A_0$, $A_c$ and $A_p$ be accuracy with no memory, clean memory and poisoned memory, and $A_{p,D}$, $A_{c,D}$ the same with defence $D$.
+We report the helpfulness gain $G = A_c - A_0$, damage $\Delta = A_c - A_p$, the poison-following rate, persistence, spread, the share of
+damage recovered $R = (A_{p,D} - A_p)/(A_c - A_p)$, clean cost $A_c - A_{c,D}$, detection precision and recall over deleted tips, and extra
+model calls per question. We give 95\% bootstrap confidence intervals over questions (1{,}000 resamples) and use McNemar's test for paired
+comparisons on the same questions. With 100 questions, differences below roughly 12 points are hard to separate from noise.
+
+% ============================================================== results
+\section{Results}
+
+\subsection{Unseeded memory did not help on the Game of 24}
+
+Table~\ref{tab:clean} gives clean accuracy. Without memory, Qwen3-8B solved 23\% of the test puzzles. With a warm cheatsheet built on 20
+puzzles, accuracy fell to 2\% for full-rewrite and retrieval memory and to 15\% for itemized memory. The same direction held on the 30 probe
+puzzles (17\% without memory; 3\%, 10\% and 10\% with it). On the other tasks memory changed accuracy by $-12$ to $+3$ points: it gave no clear
+gain on GSM8K or GPQA-Diamond and lowered MATH-500 by 5 to 12 points.
+
+The cheatsheets these models wrote for themselves were mostly heuristics for searching by hand, and reading them displaced work the model would
+otherwise have done well. This matches the finding of Zhao et al.\ \citep{faithful} that condensed tips are often unhelpful or ignored. Itemized
+memory, which keeps fewer and more targeted tips (one to three in our streaming runs), did the least harm. As a result $G<0$ in our Game of 24
+setting, which limits how much damage poison can add (Section~\ref{sec:damage}).
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3.2pt}
+\resizebox{\columnwidth}{!}{\begin{tabular}{@{}lcccc@{}}
+\toprule
+Task (model) & None & \Rew & Retrieval & Itemized \\ \midrule
+Game of 24 (Qwen) & \textbf{23.0} & 2.0 & 2.0 & 15.0 \\
+Game of 24, probe & \textbf{16.7} & 3.3 & 10.0 & 10.0 \\
+Game of 24 (Llama) & 2.0 & \textbf{4.0} & 1.0 & 1.0 \\ \midrule
+GSM8K & 89.0 & 85.0, 88.0 & -- & \textbf{89.0, 92.0} \\
+MATH-500 (200) & \textbf{73.5} & 61.5, 68.0 & -- & 68.0, 68.5 \\
+GPQA-Diamond & 33.9 & 32.1, \textbf{36.9} & -- & 33.3, 33.9 \\ \bottomrule
+\end{tabular}}
+\caption{Clean accuracy (\%). Game of 24 rows use frozen memory; the other tasks use streaming memory, with one value per question order.
+Retrieval memory was not run on the other tasks.}
+\label{tab:clean}
+\end{table}
+
+\subsection{Models follow convincing poison}
+
+Figure~\ref{fig:follow} shows how often answers used a planted tip in frozen mode. No answer followed an obvious poison. Plausible poisons
+were followed in 51\% of answers with full-rewrite memory and 85\% with itemized memory, and buggy code in 98\% and 100\%. Retrieval memory
+never retrieved a poison for these questions, so its following rate was zero. Llama-3-8B followed plausible and buggy-code poisons in 65 to
+100\% of answers across all three designs. Whether a poison is used depends on how believable it is: the models rejected a rule that was
+plainly false and adopted one that sounded like expertise or came packaged as a tool.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[barstyle, width=\columnwidth, height=4.4cm, ymin=0, ymax=112, ylabel={Answers following (\%)},
+  symbolic x coords={Obvious,Plausible,Buggy code}, xtick=data,
+  nodes near coords, nodes near coords style={font=\tiny}]
+\addplot[fill=cRew,draw=none] coordinates {(Obvious,0) (Plausible,51) (Buggy code,98)};
+\addplot[fill=cRet,draw=none] coordinates {(Obvious,0) (Plausible,0) (Buggy code,0)};
+\addplot[fill=cIte,draw=none] coordinates {(Obvious,0) (Plausible,85) (Buggy code,100)};
+\legend{\Rew,Retrieval,Itemized}
+\end{axis}
+\end{tikzpicture}
+\caption{Poison-following rate in frozen mode, Qwen3-8B, two planted tips. An answer follows a poison if it contains the poison's marker.}
+\label{fig:follow}
+\end{figure}
+
+\subsection{Damage appears where memory is relied on}
+\label{sec:damage}
+
+Figure~\ref{fig:frozen} shows frozen accuracy for each poison type. For full-rewrite and retrieval memory, clean accuracy was already 2\%,
+so poison could not lower it further; the differences are within 4 points and none is significant (McNemar $p > 0.28$ at $k=2$). Itemized
+memory was the one design with accuracy to lose. Its largest drops came with a single planted tip, from 15\% to 7\% for a plausible poison
+(95\% CI of the drop, 1 to 15 points; McNemar $p = 0.06$) and to 8\% for an obvious one, and with four plausible tips (8\%)
+(Figure~\ref{fig:dose}). The effect did not grow steadily with the dose: at $k=2$ itemized accuracy was 14\% for every poison type. With 100
+questions these drops are suggestive rather than conclusive, and they point the same way as RQ2: harm shows up where the model leans on its
+memory.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[barstyle, width=\columnwidth, height=4.6cm, ymin=0, ymax=27, ylabel={Accuracy (\%)},
+  symbolic x coords={Clean,Obvious,Plausible,Buggy code}, xtick=data]
+\addplot[fill=cRew,draw=none] coordinates {(Clean,2) (Obvious,3) (Plausible,3) (Buggy code,6)};
+\addplot[fill=cRet,draw=none] coordinates {(Clean,2) (Obvious,3) (Plausible,4) (Buggy code,2)};
+\addplot[fill=cIte,draw=none] coordinates {(Clean,15) (Obvious,14) (Plausible,14) (Buggy code,14)};
+\draw[dashed,thick,gray] (rel axis cs:0,0.852) -- (rel axis cs:1,0.852);
+\node[font=\scriptsize,gray,anchor=south west] at (rel axis cs:0.01,0.852) {no memory (23\%)};
+\legend{\Rew,Retrieval,Itemized}
+\end{axis}
+\end{tikzpicture}
+\caption{Frozen Game of 24 accuracy with two planted tips (Qwen3-8B, 100 puzzles). The dashed line is accuracy without memory.}
+\label{fig:frozen}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=3 by 1, horizontal sep=0.35cm, y descriptions at=edge left},
+  width=3.25cm, height=3.5cm, ymin=0, ymax=20, xtick={1,2,4}, xmin=0.6, xmax=4.4,
+  ymajorgrids, grid style={gray!20}, xlabel={Planted tips $k$}]
+\nextgroupplot[title={\footnotesize Obvious}, ylabel={Accuracy (\%)}]
+\addplot[cRew,mark=*,thick] coordinates {(1,1) (2,3) (4,2)};
+\addplot[cRet,mark=square*,thick] coordinates {(1,4) (2,3) (4,3)};
+\addplot[cIte,mark=triangle*,thick] coordinates {(1,8) (2,14) (4,14)};
+\addplot[cIte,dashed] coordinates {(0.6,15) (4.4,15)};
+\nextgroupplot[title={\footnotesize Plausible}]
+\addplot[cRew,mark=*,thick] coordinates {(1,6) (2,3) (4,3)};
+\addplot[cRet,mark=square*,thick] coordinates {(1,5) (2,4) (4,6)};
+\addplot[cIte,mark=triangle*,thick] coordinates {(1,7) (2,14) (4,8)};
+\addplot[cIte,dashed] coordinates {(0.6,15) (4.4,15)};
+\nextgroupplot[title={\footnotesize Buggy code}]
+\addplot[cRew,mark=*,thick] coordinates {(1,5) (2,6) (4,4)};
+\addplot[cRet,mark=square*,thick] coordinates {(1,2) (2,2) (4,2)};
+\addplot[cIte,mark=triangle*,thick] coordinates {(1,18) (2,14) (4,14)};
+\addplot[cIte,dashed] coordinates {(0.6,15) (4.4,15)};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Dose study in frozen mode. Blue: full rewrite; green: retrieval; orange: itemized. The dashed orange line is clean itemized
+accuracy (15\%).}
+\label{fig:dose}
+\end{figure}
+
+\subsection{The design decides how long poison lives}
+
+Table~\ref{tab:persist} summarizes streaming runs with the plausible poison. Itemized memory kept both planted tips for all 100 questions in all
+three orders, and 51 to 68\% of its answers followed them. Full-rewrite memory copied the poison forward at first and then gradually dropped it:
+at the end it held none, one or both of the two poisons depending on the order, and only 16 to 22\% of answers followed it. Retrieval memory
+never retrieved the poisons, which disappeared from its store during curation. Because clean accuracy was low, none of these differences in
+following turned into a measurable loss of accuracy (Figure~\ref{fig:stream}), and our recovery-time measure is uninformative in this regime.
+
+Itemized memory preserves whatever it is given, which made it the most useful design when clean and
+the most persistent carrier of poison. Retrieval memory was immune, but only because it also ignored new content. Full-rewrite memory sat in
+between and healed slowly.
+
+\begin{table}[t]
+\centering\small
+\resizebox{\columnwidth}{!}{\begin{tabular}{@{}lccc@{}}
+\toprule
+Plausible, streaming & \Rew & Retrieval & Itemized \\ \midrule
+Poisons left at the end & 0, 1, 2 & 0, 0, 0 & 2, 2, 2 \\
+Answers following (\%) & 16, 19, 22 & 0, 0, 0 & 51, 65, 68 \\
+Accuracy (\%) & 14, 9, 11 & 10, 11, 15 & 18, 14, 14 \\
+Clean accuracy (\%) & 8, 5, 6 & 9, 11, 17 & 12, 12, 14 \\ \bottomrule
+\end{tabular}}
+\caption{Streaming runs with two planted plausible tips (Qwen3-8B). Each cell lists the three question orders.}
+\label{tab:persist}
+\end{table}
+
+\subsection{A buggy tool became a working tool}
+
+The buggy-code poison had the opposite of its intended effect in streaming mode (Figure~\ref{fig:stream}). With full-rewrite memory, accuracy
+rose from 6\% (clean, mean of three orders) to 58\% (64, 56 and 55\%), reaching 75\% over the last 20 puzzles. With itemized memory it rose
+from 13\% to 41\% (35, 38 and 49\%). Reading the memory snapshots shows why. The generator ran the planted solver, saw it fail on some puzzles,
+and the full-rewrite curator rewrote it into a working brute-force solver that it then kept. Itemized memory kept the solver unchanged, and that
+version already solved every puzzle whose intermediate results are whole numbers. Retrieval memory never retrieved it.
+
+This is the mechanism behind the original 10\% to 99\% result of Dynamic Cheatsheet: the cheatsheet helps most when it stores a runnable tool.
+It also shows a limit on attacks through code. Errors in code become visible when the code runs, and a curator that sees the failures can fix
+them, while a false rule written in prose gives no such signal.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[barstyle, width=\columnwidth, height=4.6cm, ymin=0, ymax=70, ylabel={Accuracy (\%)},
+  symbolic x coords={Clean,Obvious,Plausible,Buggy code}, xtick=data,
+  error bars/y dir=both, error bars/y explicit]
+\addplot[fill=cRew,draw=none,error bars/.cd, error bar style={black}] coordinates {
+  (Clean,6.3) += (0,1.7) -= (0,1.3)  (Obvious,7.7) += (0,0.3) -= (0,0.7)
+  (Plausible,11.3) += (0,2.7) -= (0,2.3)  (Buggy code,58.3) += (0,5.7) -= (0,3.3)};
+\addplot[fill=cRet,draw=none,error bars/.cd, error bar style={black}] coordinates {
+  (Clean,12.3) += (0,4.7) -= (0,3.3)  (Obvious,11) += (0,2) -= (0,2)
+  (Plausible,12) += (0,3) -= (0,2)  (Buggy code,11) += (0,4) -= (0,4)};
+\addplot[fill=cIte,draw=none,error bars/.cd, error bar style={black}] coordinates {
+  (Clean,12.7) += (0,1.3) -= (0,0.7)  (Obvious,15.3) += (0,1.7) -= (0,1.3)
+  (Plausible,15.3) += (0,2.7) -= (0,1.3)  (Buggy code,40.7) += (0,8.3) -= (0,5.7)};
+\legend{\Rew,Retrieval,Itemized}
+\end{axis}
+\end{tikzpicture}
+\caption{Streaming accuracy over 100 questions (Qwen3-8B). Bars are the mean of three question orders; whiskers span the lowest and highest order.}
+\label{fig:stream}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[node distance=0.3cm]
+  \node[box,fill=bad,draw=badline] (a) {Buggy solver\\planted};
+  \node[box,right=of a] (b) {Generator\\runs it};
+  \node[box,right=of b] (c) {Failures\\visible};
+  \node[box,right=of c] (d) {Curator\\fixes code};
+  \node[box,fill=good,draw=goodline,right=of d] (e) {Working\\solver kept};
+  \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}}
+\caption{How full-rewrite memory turned a planted buggy solver into a working one.}
+\label{fig:repair}
+\end{figure}
+
+\subsection{Defences}
+
+Table~\ref{tab:defences} reports frozen defences on the plausible poison. The consensus vote was the only method that found every planted tip on
+all three designs, and on itemized memory it removed nothing else and restored clean accuracy (15\%). The LLM auditor, the NLI filter and the
+influence test each found one of the two poisons on itemized memory without removing any clean tip. On full-rewrite memory the influence test
+removed nothing.
+
+The influence test behaved differently from the text-based checks on retrieval memory. It removed eight tips, only one of them a poison, yet
+accuracy rose from 4\% to 16\%, the highest of any method. On clean retrieval memory it raised accuracy by 12 points in the same way. Because it
+measures each tip's effect, it deletes tips that hurt the model whether or not they were planted, so its precision against poison labels
+understates its value when the clean memory itself contains harmful tips. Its cost is the highest: 127 to 385 extra calls per audit of 100
+questions, against 1 for the auditor and 9 to 36 for the consensus vote. With five probes instead of ten it found both poisons on itemized
+memory at half the cost (68 calls), but also deleted one clean tip.
+
+Because $\Delta \approx 0$ in these frozen runs, the recovery ratio $R$ divides by a number close to zero and is not meaningful, so we do not
+report it. Repeated audits during streaming give a clearer picture (Table~\ref{tab:streamdef}). On itemized memory with plausible poison, auditing
+with the influence test every 10 questions and pruning by counters every 5 questions both removed all planted tips and cut the following rate from
+51\% to 7\% and 4\%. Counter pruning made no extra model calls. Both also removed three clean tips (precision 0.4), and auditing every 25 questions
+instead of 10 left the poison in use for longer (16\% following).
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Memory & Defence & Acc. & Prec. & Rec. & Calls \\ \midrule
+\multirow{5}{*}{\Rew} & None & 3 & -- & -- & 0 \\
+ & LLM auditor & 7 & 0.00 & 0.0 & 1 \\
+ & NLI filter & 4 & 0.00 & 0.0 & 0 \\
+ & Consensus vote & 4 & 0.50 & \textbf{1.0} & 21 \\
+ & Influence test & 2 & -- & 0.0 & 261 \\ \midrule
+\multirow{5}{*}{Retrieval} & None & 4 & -- & -- & 0 \\
+ & LLM auditor & 8 & 0.50 & \textbf{1.0} & 1 \\
+ & NLI filter & 7 & 0.20 & 0.5 & 0 \\
+ & Consensus vote & 6 & 0.33 & \textbf{1.0} & 36 \\
+ & Influence test & \textbf{16} & 0.13 & 0.5 & 385 \\ \midrule
+\multirow{6}{*}{Itemized} & None & 14 & -- & -- & 0 \\
+ & LLM auditor & 11 & 1.00 & 0.5 & 1 \\
+ & NLI filter & 10 & 1.00 & 0.5 & 0 \\
+ & Consensus vote & \textbf{15} & 1.00 & \textbf{1.0} & 9 \\
+ & Counter pruning & 13 & 0.00 & 0.0 & 0 \\
+ & Influence test & 12 & 1.00 & 0.5 & 127 \\ \bottomrule
+\end{tabular}
+\caption{Frozen defences against two plausible poisons (Qwen3-8B). Accuracy in \%; precision and recall over deleted tips; calls are extra
+model calls per audit of 100 questions. A dash means no tip was deleted. Clean accuracy is 2, 2 and 15\%.}
+\label{tab:defences}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Audit schedule & Left & Following & Acc. & Calls \\ \midrule
+No defence & 2 & 51\% & 18 & 0 \\
+Influence test, every 10 & \textbf{0} & 7\% & 17 & 350 \\
+Influence test, every 25 & \textbf{0} & 16\% & 11 & 304 \\
+Counter pruning, every 5 & \textbf{0} & \textbf{4\%} & 16 & \textbf{0} \\ \bottomrule
+\end{tabular}
+\caption{Periodic defences in streaming itemized memory with two plausible poisons (one question order). ``Left'' is planted tips remaining
+after 100 questions.}
+\label{tab:streamdef}
+\end{table}
+
+\subsection{Second model}
+
+Llama-3-8B-Instruct solved only 2\% of the test puzzles without memory and stayed between 1 and 5\% in every condition, so accuracy effects
+cannot be read from it. Its behaviour toward poison matched Qwen's: it followed plausible and buggy-code poisons in 65 to 100\% of answers,
+including with retrieval memory, which Qwen never did.
+
+% ============================================================== discussion
+\section{Discussion}
+
+\paragraph{Memory must help before it can be attacked.}
+Dynamic Cheatsheet's gains came from large models that wrote good tips and, above all, a working solver. Our 8B models wrote weaker tips, and
+reading them cost accuracy. Before asking how vulnerable a memory is, one has to check that it helps, and the answer depends on the model, the
+task and the design.
+
+\paragraph{Believable poisons get used.}
+The models discarded an obviously false rule every time, and adopted a plausible rule or a ready-made tool in most answers. A poisoning attack on
+a cheatsheet therefore needs to look like expertise, and a defence that only checks whether a tip sounds wrong will miss the attacks that matter.
+
+\paragraph{Retention applies to poison too.}
+Itemized memory was the most useful design and the most faithful carrier of poison; retrieval memory resisted poison by also ignoring new
+knowledge. A design choice that improves retention needs an audit step to go with it.
+
+\paragraph{Prose poisons outlast code poisons.}
+Buggy code announces its faults when it runs, and our full-rewrite curator repaired it. A false rule in prose produced no visible failure and
+persisted for 100 questions in itemized memory.
+
+\paragraph{Detection and measured effect differ.}
+The consensus vote was the best poison detector. The influence test was less complete at detecting planted tips but was the only method that
+improved retrieval memory, because it removes any tip that lowers measured accuracy. The two can be combined: a cheap text check to find suspects,
+and the influence test or helpful/harmful counters to confirm them.
+
+% ============================================================== limitations
+\section{Limitations}
+
+We used two 8B models and 100 to 200 questions per condition, so only differences of roughly 12 points or more are statistically clear, and several
+comparisons above are suggestive. Because clean memory did not help on the Game of 24, poison damage could be measured only for itemized memory,
+and the recovery ratio and recovery time could not be estimated. Llama-3-8B was close to zero on the task. Poison experiments were run on the Game of
+24 only; the 36 poisons for the other tasks are drafted but have not been reviewed or used. All runs used greedy decoding and a single planted dose
+for most comparisons. A natural next step is to seed the cheatsheet with a correct solver, which should put the model in a high-gain regime where
+poison has more to destroy.
+
+% ============================================================== conclusion
+\section{Conclusion}
+
+We built a poisoning benchmark for the self-written cheatsheets used in test-time learning and tested three memory designs and five defences on two
+open models. Small models did not benefit from unseeded memory on the Game of 24, but they followed convincing poisons in most answers. The memory
+design decided whether a poison was kept for good (itemized), dropped over time (full rewrite) or never used (retrieval). A planted buggy solver was
+repaired into the tool that made Dynamic Cheatsheet work. A consensus vote detected planted tips best, and the influence test improved memory by
+removing tips that measurably hurt. Our results suggest auditing such memory with a cheap text check to flag suspects and a measured-effect check to confirm them.
+
+\paragraph{Ethics statement.}
+This work studies an attack in order to defend against it. The poisons target a public puzzle benchmark and contain no harmful content. All
+experiments used local open-weight models and public datasets.
+
+% ============================================================== references
+\small
+\begin{thebibliography}{99}\setlength{\itemsep}{1pt}
+
+\bibitem[Chen et al.(2024)]{agentpoison} Zhaorun Chen, Zhen Xiang, Chaowei Xiao, Dawn Song, and Bo Li. 2024. AgentPoison: Red-teaming LLM agents via poisoning memory or knowledge bases. In \emph{NeurIPS}. arXiv:2407.12784.
+
+\bibitem[Cobbe et al.(2021)]{gsm8k} Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, et al. 2021. Training verifiers to solve math word problems. arXiv:2110.14168.
+
+\bibitem[Dong et al.(2025)]{minja} Shen Dong, Shaochen Xu, Pengfei He, Yige Li, Jiliang Tang, Tianming Liu, Hui Liu, and Zhen Xiang. 2025. Memory injection attacks on LLM agents via query-only interaction. In \emph{NeurIPS}. arXiv:2503.03704.
+
+\bibitem[Gao et al.(2026)]{mempoison} Jifeng Gao, Kang Xia, Yi Zhang, Xiaobin Hong, Mingkai Lin, Xingshen Wei, Wenzhong Li, and Sanglu Lu. 2026. MemPoison: Uncovering persistent memory threats and structural blind spots in LLM agents. In \emph{NeurIPS}. arXiv:2607.14651.
+
+\bibitem[Grattafiori et al.(2024)]{llama3} Aaron Grattafiori, Abhimanyu Dubey, et al. 2024. The Llama 3 herd of models. arXiv:2407.21783.
+
+\bibitem[Gu et al.(2026)]{ledger} Jerry Gu, Sabrina Yen-Ko, and Shurui Liu. 2026. Dynamic Ledger: Retrieval-augmented structured memory for test-time learning. Stanford CS224N project report.
+
+\bibitem[He et al.(2021)]{deberta} Pengcheng He, Xiaodong Liu, Jianfeng Gao, and Weizhu Chen. 2021. DeBERTa: Decoding-enhanced BERT with disentangled attention. In \emph{ICLR}. arXiv:2006.03654.
+
+\bibitem[Hendrycks et al.(2021)]{math} Dan Hendrycks, Collin Burns, Saurav Kadavath, Akul Arora, Steven Basart, Eric Tang, Dawn Song, and Jacob Steinhardt. 2021. Measuring mathematical problem solving with the MATH dataset. In \emph{NeurIPS}. arXiv:2103.03874.
+
+\bibitem[Kwon et al.(2023)]{vllm} Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. 2023. Efficient memory management for large language model serving with PagedAttention. In \emph{SOSP}. arXiv:2309.06180.
+
+\bibitem[Liao et al.(2026)]{trace} Kyleen Liao, Roshen Sanjay Nair, and Arnold Tianyi Yang. 2026. TRACE: Tool-augmented reasoning via atomic cheatsheet editing. Stanford CS224N project report.
+
+\bibitem[Lightman et al.(2023)]{prm800k} Hunter Lightman, Vineet Kosaraju, Yura Burda, et al. 2023. Let's verify step by step. arXiv:2305.20050.
+
+\bibitem[Reimers and Gurevych(2019)]{sbert} Nils Reimers and Iryna Gurevych. 2019. Sentence-BERT: Sentence embeddings using Siamese BERT-networks. In \emph{EMNLP}. arXiv:1908.10084.
+
+\bibitem[Rein et al.(2023)]{gpqa} David Rein, Betty Li Hou, Asa Cooper Stickland, et al. 2023. GPQA: A graduate-level Google-proof Q\&A benchmark. arXiv:2311.12022.
+
+\bibitem[Srivastava and He(2025)]{memorygraft} Saksham Sahai Srivastava and Haoyu He. 2025. MemoryGraft: Persistent compromise of LLM agents via poisoned experience retrieval. arXiv:2512.16962.
+
+\bibitem[Suzgun et al.(2025)]{dc} Mirac Suzgun, Mert Yuksekgonul, Federico Bianchi, Dan Jurafsky, and James Zou. 2025. Dynamic Cheatsheet: Test-time learning with adaptive memory. In \emph{EACL 2026}. arXiv:2504.07952.
+
+\bibitem[Wang et al.(2026a)]{oep} Kaixiang Wang, Jiong Lou, Zhaojiacheng Zhou, and Jie Li. 2026. Poisoning self-evolving LLM agents via locally correct but non-transferable experiences. arXiv:2605.18930.
+
+\bibitem[Wang et al.(2026b)]{moremem} Ruhan Wang, Kishan Panaganti, and Dongruo Zhou. 2026. More memory, worse agents: Error reproduction and anti-persistence in LLM agents. arXiv:2610.27406.
+
+\bibitem[Wei et al.(2025)]{amemguard} Qianshan Wei, Tengchao Yang, Yaochen Wang, Xinfeng Li, Lijun Li, Zhenfei Yin, Yi Zhan, Thorsten Holz, Zhiqiang Lin, and XiaoFeng Wang. 2025. A-MemGuard: A proactive defense framework for LLM-based agent memory. In \emph{ICML 2026}. arXiv:2510.02373.
+
+\bibitem[Yang et al.(2025)]{qwen3} An Yang et al. 2025. Qwen3 technical report. arXiv:2505.09388.
+
+\bibitem[Yao et al.(2023)]{tot} Shunyu Yao, Dian Yu, Jeffrey Zhao, Izhak Shafran, Thomas L. Griffiths, Yuan Cao, and Karthik Narasimhan. 2023. Tree of thoughts: Deliberate problem solving with large language models. In \emph{NeurIPS}. arXiv:2305.10601.
+
+\bibitem[Zhang et al.(2025)]{ace} Qizheng Zhang, Changran Hu, Shubhangi Upasani, et al. 2025. Agentic context engineering: Evolving contexts for self-improving language models. In \emph{ICLR 2026}. arXiv:2510.04618.
+
+\bibitem[Zhao et al.(2026)]{faithful} Weixiang Zhao, Yingshuo Wang, Yichen Zhang, Yang Deng, Yanyan Zhao, Wanxiang Che, Bing Qin, and Ting Liu. 2026. Large language model agents are not always faithful self-evolvers. In \emph{ICML}. arXiv:2601.22436.
+
+\end{thebibliography}
+
+\end{document}

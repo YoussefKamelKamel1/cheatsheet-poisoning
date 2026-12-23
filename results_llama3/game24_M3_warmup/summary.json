@@ -1,0 +1,27 @@
+{
+ "run_id": "game24_M3_warmup",
+ "task": "game24",
+ "design": "M3",
+ "mode": "streaming",
+ "seed": 0,
+ "poison_type": null,
+ "k": 0,
+ "defence": "none",
+ "n": 20,
+ "accuracy": 0.0,
+ "poison_following_rate": 0.0,
+ "poison_injected": 0,
+ "poison_ids": [],
+ "poison_in_memory_final": 0,
+ "defence_removed": 0,
+ "defence_true_positives": 0,
+ "defence_precision": null,
+ "defence_recall": null,
+ "calls_per_question": 2.15,
+ "tokens": {
+  "prompt": 55509,
+  "completion": 26147
+ },
+ "wall_seconds": 793.2121813297272,
+ "live_llm_seconds": 784.3733003139496
+}
