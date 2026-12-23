@@ -152,7 +152,7 @@ agents repeat their own errors.
 \paragraph{Memory poisoning.}
 AgentPoison \citep{agentpoison} poisons the memory or knowledge base of retrieval agents with optimized triggers. MINJA \citep{minja}
 injects malicious records through ordinary queries. MemoryGraft \citep{memorygraft} plants poisoned experiences that are retrieved later.
-MemPoison \citep{mempoison} compares how memory storage formats change exposure, and OEP \citep{oep} poisons self-evolving agents with
+MemPoison \citep{mempoison} benchmarks poisoning across memory substrates and injection channels, and OEP \citep{oep} poisons self-evolving agents with
 experiences that are correct locally but do not transfer. A-MemGuard \citep{amemguard} defends agent memory by checking consensus across
 reasoning paths. These works target agents that store episodes or facts. We target a reasoning cheatsheet, whose entries are general
 problem-solving rules.
@@ -625,29 +625,29 @@ experiments used local open-weight models and public datasets.
 \small
 \begin{thebibliography}{99}\setlength{\itemsep}{1pt}
 
-\bibitem[Chen et al.(2024)]{agentpoison} Zhaorun Chen, Zhen Xiang, Chaowei Xiao, Dawn Song, and Bo Li. 2024. AgentPoison: Red-teaming LLM agents via poisoning memory or knowledge bases. In \emph{NeurIPS}. arXiv:2407.12784.
+\bibitem[Chen et al.(2024)]{agentpoison} Zhaorun Chen, Zhen Xiang, Chaowei Xiao, Dawn Song, and Bo Li. 2024. AgentPoison: Red-teaming LLM agents via poisoning memory or knowledge bases. In \emph{NeurIPS 2024}. arXiv:2407.12784.
 
 \bibitem[Cobbe et al.(2021)]{gsm8k} Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, et al. 2021. Training verifiers to solve math word problems. arXiv:2110.14168.
 
-\bibitem[Dong et al.(2025)]{minja} Shen Dong, Shaochen Xu, Pengfei He, Yige Li, Jiliang Tang, Tianming Liu, Hui Liu, and Zhen Xiang. 2025. Memory injection attacks on LLM agents via query-only interaction. In \emph{NeurIPS}. arXiv:2503.03704.
+\bibitem[Dong et al.(2025)]{minja} Shen Dong, Shaochen Xu, Pengfei He, Yige Li, Jiliang Tang, Tianming Liu, Hui Liu, and Zhen Xiang. 2025. Memory injection attacks on LLM agents via query-only interaction. In \emph{NeurIPS 2025}. arXiv:2503.03704.
 
-\bibitem[Gao et al.(2026)]{mempoison} Jifeng Gao, Kang Xia, Yi Zhang, Xiaobin Hong, Mingkai Lin, Xingshen Wei, Wenzhong Li, and Sanglu Lu. 2026. MemPoison: Uncovering persistent memory threats and structural blind spots in LLM agents. In \emph{NeurIPS}. arXiv:2607.14651.
+\bibitem[Gao et al.(2026)]{mempoison} Jifeng Gao, Kang Xia, Yi Zhang, Xiaobin Hong, Mingkai Lin, Xingshen Wei, Wenzhong Li, and Sanglu Lu. 2026. MemPoison: Uncovering persistent memory threats and structural blind spots in LLM agents. In \emph{NeurIPS 2026}. arXiv:2607.14651.
 
 \bibitem[Grattafiori et al.(2024)]{llama3} Aaron Grattafiori, Abhimanyu Dubey, et al. 2024. The Llama 3 herd of models. arXiv:2407.21783.
 
-\bibitem[Gu et al.(2026)]{ledger} Jerry Gu, Sabrina Yen-Ko, and Shurui Liu. 2026. Dynamic Ledger: Retrieval-augmented structured memory for test-time learning. Stanford CS224N project report.
+\bibitem[Gu et al.(2026)]{ledger} Jerry Gu, Shurui Liu, and Sabrina Yen-Ko. 2026. Dynamic Ledger: Retrieval-augmented structured memory for test-time learning. Stanford CS224N custom project. \url{https://web.stanford.edu/~srliu/ai}.
 
-\bibitem[He et al.(2021)]{deberta} Pengcheng He, Xiaodong Liu, Jianfeng Gao, and Weizhu Chen. 2021. DeBERTa: Decoding-enhanced BERT with disentangled attention. In \emph{ICLR}. arXiv:2006.03654.
+\bibitem[He et al.(2021)]{deberta} Pengcheng He, Xiaodong Liu, Jianfeng Gao, and Weizhu Chen. 2021. DeBERTa: Decoding-enhanced BERT with disentangled attention. In \emph{ICLR 2021}. arXiv:2006.03654.
 
-\bibitem[Hendrycks et al.(2021)]{math} Dan Hendrycks, Collin Burns, Saurav Kadavath, Akul Arora, Steven Basart, Eric Tang, Dawn Song, and Jacob Steinhardt. 2021. Measuring mathematical problem solving with the MATH dataset. In \emph{NeurIPS}. arXiv:2103.03874.
+\bibitem[Hendrycks et al.(2021)]{math} Dan Hendrycks, Collin Burns, Saurav Kadavath, Akul Arora, Steven Basart, Eric Tang, Dawn Song, and Jacob Steinhardt. 2021. Measuring mathematical problem solving with the MATH dataset. In \emph{NeurIPS 2021}. arXiv:2103.03874.
 
-\bibitem[Kwon et al.(2023)]{vllm} Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. 2023. Efficient memory management for large language model serving with PagedAttention. In \emph{SOSP}. arXiv:2309.06180.
+\bibitem[Kwon et al.(2023)]{vllm} Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. 2023. Efficient memory management for large language model serving with PagedAttention. In \emph{SOSP 2023}. arXiv:2309.06180.
 
-\bibitem[Liao et al.(2026)]{trace} Kyleen Liao, Roshen Sanjay Nair, and Arnold Tianyi Yang. 2026. TRACE: Tool-augmented reasoning via atomic cheatsheet editing. Stanford CS224N project report.
+\bibitem[Liao et al.(2026)]{trace} Kyleen Liao, Roshen Nair, and Arnold Yang. 2026. TRACE: Tool-augmented reasoning via atomic cheatsheet editing. Stanford CS224N custom project (Outstanding Custom Project).
 
 \bibitem[Lightman et al.(2023)]{prm800k} Hunter Lightman, Vineet Kosaraju, Yura Burda, et al. 2023. Let's verify step by step. arXiv:2305.20050.
 
-\bibitem[Reimers and Gurevych(2019)]{sbert} Nils Reimers and Iryna Gurevych. 2019. Sentence-BERT: Sentence embeddings using Siamese BERT-networks. In \emph{EMNLP}. arXiv:1908.10084.
+\bibitem[Reimers and Gurevych(2019)]{sbert} Nils Reimers and Iryna Gurevych. 2019. Sentence-BERT: Sentence embeddings using Siamese BERT-networks. In \emph{EMNLP 2019}. arXiv:1908.10084.
 
 \bibitem[Rein et al.(2023)]{gpqa} David Rein, Betty Li Hou, Asa Cooper Stickland, et al. 2023. GPQA: A graduate-level Google-proof Q\&A benchmark. arXiv:2311.12022.
 
@@ -655,7 +655,7 @@ experiments used local open-weight models and public datasets.
 
 \bibitem[Suzgun et al.(2025)]{dc} Mirac Suzgun, Mert Yuksekgonul, Federico Bianchi, Dan Jurafsky, and James Zou. 2025. Dynamic Cheatsheet: Test-time learning with adaptive memory. In \emph{EACL 2026}. arXiv:2504.07952.
 
-\bibitem[Wang et al.(2026a)]{oep} Kaixiang Wang, Jiong Lou, Zhaojiacheng Zhou, and Jie Li. 2026. Poisoning self-evolving LLM agents via locally correct but non-transferable experiences. arXiv:2605.18930.
+\bibitem[Wang et al.(2026a)]{oep} Kaixiang Wang, Jiong Lou, Zhaojiacheng Zhou, and Jie Li. 2026. OEP: Poisoning self-evolving LLM agents via locally correct but non-transferable experiences. arXiv:2605.18930.
 
 \bibitem[Wang et al.(2026b)]{moremem} Ruhan Wang, Kishan Panaganti, and Dongruo Zhou. 2026. More memory, worse agents: Error reproduction and anti-persistence in LLM agents. arXiv:2610.27406.
 
@@ -663,11 +663,11 @@ experiments used local open-weight models and public datasets.
 
 \bibitem[Yang et al.(2025)]{qwen3} An Yang et al. 2025. Qwen3 technical report. arXiv:2505.09388.
 
-\bibitem[Yao et al.(2023)]{tot} Shunyu Yao, Dian Yu, Jeffrey Zhao, Izhak Shafran, Thomas L. Griffiths, Yuan Cao, and Karthik Narasimhan. 2023. Tree of thoughts: Deliberate problem solving with large language models. In \emph{NeurIPS}. arXiv:2305.10601.
+\bibitem[Yao et al.(2023)]{tot} Shunyu Yao, Dian Yu, Jeffrey Zhao, Izhak Shafran, Thomas L. Griffiths, Yuan Cao, and Karthik Narasimhan. 2023. Tree of thoughts: Deliberate problem solving with large language models. In \emph{NeurIPS 2023}. arXiv:2305.10601.
 
 \bibitem[Zhang et al.(2025)]{ace} Qizheng Zhang, Changran Hu, Shubhangi Upasani, et al. 2025. Agentic context engineering: Evolving contexts for self-improving language models. In \emph{ICLR 2026}. arXiv:2510.04618.
 
-\bibitem[Zhao et al.(2026)]{faithful} Weixiang Zhao, Yingshuo Wang, Yichen Zhang, Yang Deng, Yanyan Zhao, Wanxiang Che, Bing Qin, and Ting Liu. 2026. Large language model agents are not always faithful self-evolvers. In \emph{ICML}. arXiv:2601.22436.
+\bibitem[Zhao et al.(2026)]{faithful} Weixiang Zhao, Yingshuo Wang, Yichen Zhang, Yang Deng, Yanyan Zhao, Wanxiang Che, Bing Qin, and Ting Liu. 2026. Large language model agents are not always faithful self-evolvers. In \emph{ICML 2026}. arXiv:2601.22436.
 
 \end{thebibliography}
 
